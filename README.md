@@ -43,6 +43,7 @@ API 키가 아직 없어서, 처음 자료는 같은 API를 받아 GitHub에 공
 3. **GitHub Pages 켜기**: **Settings → Pages → Build and deployment**
    - Source: `Deploy from a branch`
    - Branch: `main`, 폴더: `/docs` → Save
+   - GitHub 무료 요금제에서는 저장소가 **공개**여야 Pages를 켤 수 있어요.
 4. **첫 수집 실행**: **Actions → 정책 자료 업데이트 → Run workflow**
 
 이후에는 매일 06:23·18:23(KST)에 자동으로 실행돼요. 혜택은 아침에만 받아요. GitHub 사정으로 조금 늦어질 수 있어요.

@@ -230,6 +230,25 @@ def test_age_without_limit():
     assert services.age_range({"JA0110": 65, "JA0111": 200}) == [65, 0]
 
 
+def test_fetch_all_reads_every_page(monkeypatch):
+    rows, asked = [{"서비스ID": str(n)} for n in range(services.PER_PAGE * 2 + 3)], []
+
+    def page(session, url, params, **kwargs):
+        asked.append(params["page"])
+        start = (params["page"] - 1) * params["perPage"]
+        return FakeResp(body={"data": rows[start:start + params["perPage"]], "totalCount": len(rows)})
+
+    monkeypatch.setattr(services, "get", page)
+    monkeypatch.setattr(services.time, "sleep", lambda s: None)
+    assert services.fetch_all(None, "key", "serviceList") == rows and asked == [1, 2, 3]
+
+
+def test_wrong_key_says_what_to_check(monkeypatch):
+    monkeypatch.setattr(services, "get", lambda *a, **k: FakeResp(status=401, body={"code": -401, "msg": "인증키는 필수 항목 입니다."}))
+    with pytest.raises(common.SourceError, match="활용신청과 DATA_GO_KR_KEY"):
+        services.fetch_all(None, "key", "serviceList")
+
+
 def test_collect_services_refuses_short_list(monkeypatch):
     monkeypatch.setattr(services, "get", lambda *a, **k: FakeResp(body={"data": [ROW], "totalCount": 1}))
     with pytest.raises(common.SourceError):
