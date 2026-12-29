@@ -339,12 +339,21 @@ function nearest(task, rows) {
 }
 const known = () => [...new Map([...db.press, ...(months.major || []), ...deep.rows].map(r => [r.id, r])).values()];
 const list = (h, items) => (items?.length ? `<h3>${h}</h3><ul class="lines">${items.map(x => (/^[*※]/.test(x) ? `<li class="note2">${esc(x)}</li>` : `<li>${esc(x)}</li>`)).join('')}</ul>` : '');
+// 정부24의 나이 칸에는 글에 없는 조건이 적혀 있을 때가 많다(예: 근로·자녀장려금 18~65세). 받을 수 있는 사람이 포기하지 않도록 그럴 때는 밝혀 적는다
+function ageText(r, d) {
+  if (!r.age || !d) return '';
+  const [lo, hi] = r.age, text = [r.name, r.sum, d.target, d.criteria, d.content].join(' ');
+  const has = re => new RegExp(`(^|\\D)${re}`).test(text), aged = n => has(`${n}\\s*(세|살|(이상)?\\s*[~∼～〜–-]\\s*만?\\s*\\d+\\s*(세|살))`);
+  const sure = (!lo || aged(lo) || has(`${lo - 1}\\s*세\\s*초과`)) && (!hi || aged(hi) || has(`${hi + 1}\\s*세\\s*미만`));
+  if (!sure && !hi && (lo === 18 || lo === 19)) return '';  // '성인'이라는 뜻뿐이고 글에도 없으면 군더더기다
+  return [lo && `${lo}세부터`, hi && `${hi}세까지`].filter(Boolean).join(' ') + (sure ? '' : '. 글에 없는 나이라 실제 조건과 다를 수 있어요.');
+}
 const open = {
   press(r) {
     sheet('press', r, (r.sum ? `<p class="say">${esc(r.sum)}</p>` : '') + dl([['발표한 곳', [r.org, ...(r.with || [])].join(', ')], ['발표한 날', `${day(r.date)} ${weekday(r.date)}`], ['종류', MAJOR[r.major]], ['분야', topics(r)]]), pressUrl(r), '정책브리핑에서 원문 보기');
   },
   async services(r) {
-    const facts = d => dl([['담당', [r.org, d?.dept].filter(Boolean).join(' ')], ['대상', (r.who || []).join(', ')], ['나이', r.age ? `${r.age[0] ? r.age[0] + '세부터' : ''} ${r.age[1] ? r.age[1] + '세까지' : ''}`.trim() : ''], ['지원 형태', (r.kind || []).join(', ')], ['접수', d?.where], ['문의', d?.tel], ['고친 날', d?.upd && day(d.upd)]]);
+    const facts = d => dl([['담당', [r.org, d?.dept].filter(Boolean).join(' ')], ['나이', ageText(r, d)], ['지원 형태', (r.kind || []).join(', ')], ['접수', d?.where], ['문의', d?.tel], ['고친 날', d?.upd && day(d.upd)], ['대상 분류', r.who?.length ? `${r.who.join(', ')}. 자동으로 나눈 거라 틀릴 수 있어요.` : '']]);
     sheet('services', r, `<p class="say">${esc(r.sum)}</p><p class="wait">자세한 내용을 불러오는 중이에요.</p>`, serviceUrl(r), '정부24에서 보기');
     const mine = location.hash;
     let d = null;
@@ -401,7 +410,13 @@ function closeSheet() {
 
 /* ---------- 누르기·입력 ---------- */
 let timer;
-function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(timer); timer = setTimeout(() => { $('toast').hidden = true; }, 3200); }
+// 상세 창은 맨 위 층에 떠서 바깥의 안내를 가린다. 창이 열려 있으면 창 안에 띄운다
+function toast(t) {
+  const el = $($('sheet').open ? 'sheetToast' : 'toast');
+  $('toast').hidden = $('sheetToast').hidden = true;
+  el.textContent = t; el.hidden = false;
+  clearTimeout(timer); timer = setTimeout(() => { el.hidden = true; }, 3200);
+}
 function set(patch) { Object.assign(state, { shown: PAGE }, patch); render(); }
 function goView(v, patch = {}) { Object.assign(state, { shown: PAGE }, patch); if (location.hash.slice(1) === v) { state.view = v; render(); } else location.hash = v; scrollTo(0, 0); }
 
