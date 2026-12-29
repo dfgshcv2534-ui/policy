@@ -1,0 +1,70 @@
+name: 정책 자료 업데이트
+
+on:
+  schedule:
+    # 정각은 예약 실행이 몰려 밀리기 쉬워서 피해 둔다
+    - cron: "23 21 * * *"  # 매일 06:23 KST
+    - cron: "23 9 * * *"   # 매일 18:23 KST
+  workflow_dispatch:
+    inputs:
+      backfill_days:
+        description: "과거로 더 채울 날 수"
+        default: "30"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 설치
+        run: pip install -r requirements.txt pytest
+
+      - name: 수집 규칙 테스트
+        run: python -m pytest -q tests/test_collector.py
+
+      - name: 수집
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          BACKFILL_DAYS: ${{ github.event.inputs.backfill_days || '30' }}
+          SCHEDULE: ${{ github.event.schedule }}
+        # 혜택은 하루 한 번(아침)이면 충분하다. 국정과제는 거의 바뀌지 않아 여기서 돌리지 않는다
+        run: |
+          only="press services"
+          [ "$SCHEDULE" = "23 9 * * *" ] && only="press"
+          python -m collector --only $only --backfill-days "$BACKFILL_DAYS"
+
+      # 수집에 실패했어도 화면에 안내가 뜨도록 상태(meta.json)는 올린다. 자료가 깨졌으면 올리지 않는다
+      - name: 자료 점검
+        id: check
+        if: ${{ !cancelled() }}
+        run: python -m pytest -q tests/test_data.py
+
+      - name: 바뀐 자료 커밋
+        if: ${{ !cancelled() && steps.check.outcome == 'success' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data
+          if git diff --cached --quiet; then
+            echo "바뀐 자료 없음"
+          else
+            git commit -m "자료 업데이트 $(TZ=Asia/Seoul date +'%Y-%m-%d %H시')"
+            for i in 1 2 3; do
+              git pull --rebase origin "$GITHUB_REF_NAME" && git push && break
+              sleep 5
+            done
+          fi

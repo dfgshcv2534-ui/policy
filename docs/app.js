@@ -1,0 +1,476 @@
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => Number(n || 0).toLocaleString('ko-KR');
+const norm = s => String(s ?? '').toLowerCase().replace(/[\s·‧ㆍ・]+/g, '');
+const safeUrl = u => (/^https?:\/\//.test(u || '') ? u : '');
+const PAGE = 40, SHARDS = 64, COPY_MAX = 500;
+const TITLES = { index: '정책 저장소', press: '정책 발표', services: '혜택·지원 제도', agenda: '국정과제', saved: '보관함' };
+const NAME = { press: '발표', services: '혜택', agenda: '국정과제' };
+const PREFIX = { press: 'p', services: 's', agenda: 't' };
+
+const MAJOR = { plan: '대책·계획', law: '법령 개정' };
+
+const state = { view: 'index', q: '', topic: '', org: '', major: '', group: '', sido: '', sgg: '', nation: true, who: '', kind: '', sort: 'views', shown: PAGE };
+const db = { meta: null, agenda: null, press: [], services: null };
+const failed = {}, months = { all: [], loaded: new Set(), major: null };
+const deep = { key: '', rows: [], at: 0, total: 0, busy: false, failed: false };  // 지난 달까지 모두 찾은 결과
+let topicLabel = {}, saved = [], inApp = false;
+
+/* ---------- 저장(이 기기에만) ---------- */
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+};
+const isSaved = (layer, id) => saved.some(x => x.layer === layer && x.id === String(id));
+function toggleSave(layer, row) {
+  const id = String(row.id);
+  saved = isSaved(layer, id) ? saved.filter(x => !(x.layer === layer && x.id === id)) : [{ layer, id, row: slim(layer, row) }, ...saved];
+  if (!store.set('policy.saved', saved)) toast('이 브라우저에서는 보관함이 창을 닫으면 사라져요.');
+}
+// 자료가 나중에 사라져도 보관함에서 볼 수 있게 짧은 사본을 둔다
+const slim = (layer, r) => layer === 'press' ? { id: r.id, date: r.date, org: r.org, with: r.with, title: r.title, topic: r.topic, major: r.major }
+  : layer === 'services' ? { id: r.id, name: r.name, sum: r.sum, org: r.org, topic: r.topic, kind: r.kind, due: r.due, who: r.who, seq: r.seq }
+  : { id: r.id, no: r.no, title: r.title, org: r.org, topic: r.topic, strategy: r.strategy, goal: r.goal, url: r.url };
+
+/* ---------- 자료 받기 ---------- */
+const cache = {};
+function load(path) {
+  return cache[path] ??= fetch('data/' + path).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .catch(e => { delete cache[path]; throw e; });
+}
+const prep = {
+  press: r => { r._n = norm(r.title + r.org + (r.with || []).join('') + (r.sum || '')); r._t = norm(r.title); return r; },
+  services: r => { r._n = norm([r.name, r.org, r.sum, ...(r.who || []), ...(r.kind || [])].join('')); r._t = norm(r.name); return r; },
+  agenda: r => { r._n = norm([r.no, r.title, r.org.join(''), r.strategy, r.goal, r.heads.join('')].join('')); r._t = norm(r.title); return r; },
+};
+async function loadMonth(m) {
+  if (!m || months.loaded.has(m)) return;
+  const rows = await load(`press/${m}.json`);
+  months.loaded.add(m);
+  const have = new Set(db.press.map(r => r.id));
+  db.press = db.press.concat(rows.filter(r => !have.has(r.id)).map(prep.press)).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+}
+async function loadMajor() {
+  if (!months.major) months.major = (await load('press/major.json')).map(prep.press);
+  return months.major;
+}
+// 지난 달 파일을 하나씩 받아 맞는 것만 남긴다. 조건이 바뀌면 그만둔다
+const deepKey = () => JSON.stringify([tokens(), state.topic, state.org]);
+async function deepSearch() {
+  const key = deepKey(), rest = months.all.filter(m => !months.loaded.has(m));
+  Object.assign(deep, { key, rows: [], at: 0, total: rest.length, busy: true, failed: false });
+  render();
+  for (const m of rest) {
+    try {
+      const r = await fetch(`data/press/${m}.json`);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const rows = await r.json();
+      if (deep.key !== key || deepKey() !== key) return;
+      deep.rows.push(...pressMatch(rows.map(prep.press)));
+      deep.at++;
+    } catch { if (deep.key === key) { Object.assign(deep, { key: '', busy: false }); toast('지난 발표를 불러오지 못했어요. 다시 눌러 주세요.'); render(); } return; }
+    if (deep.at === rest.length) deep.busy = false;
+    render();
+  }
+}
+const guard = (name, p) => p.catch(() => { failed[name] = true; }).then(render);
+
+async function start(kept) {
+  Object.assign(state, kept && kept.state);
+  saved = store.get('policy.saved', []).filter(x => x && PREFIX[x.layer] && x.row);
+  Object.assign(state, store.get('policy.region', {}));
+  $('q').value = state.q;
+  route();
+  try { db.meta = await load('meta.json'); } catch {
+    failed.meta = true;
+    $('main').innerHTML = '<p class="empty"><b>자료를 불러오지 못했어요.</b> 인터넷 연결을 확인하고 새로 고쳐 주세요.</p>';
+    return;
+  }
+  topicLabel = Object.fromEntries(db.meta.topics.map(t => [t.key, t.label]));
+  months.all = db.meta.sources.press?.months || [];
+  render();
+  guard('agenda', load('agenda.json').then(d => { db.agenda = d; d.tasks.forEach(prep.agenda); }));
+  guard('press', loadMonth(months.all[0]).then(() => loadMonth(months.all[1])));
+  guard('major', loadMajor());
+  guard('services', load('services.json').then(rows => { db.services = rows.map(prep.services); }));
+}
+
+/* ---------- 거르기 ---------- */
+const tokens = () => state.q.trim().split(/\s+/).map(norm).filter(Boolean);
+const base = r => (!state.topic || r.topic?.includes(state.topic));
+function byQuery(rows) {
+  const t = tokens();
+  return t.length ? rows.filter(r => t.every(x => r._n.includes(x))) : rows;
+}
+// 검색어가 제목에 있는 것을 먼저 보여준다
+function rank(rows) {
+  const t = tokens();
+  if (!t.length) return rows;
+  const s = r => (t.every(x => r._t.includes(x)) ? 0 : 1);
+  return [...rows].map((r, i) => [s(r), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+}
+const pressPool = () => (state.major && months.major ? months.major : db.press);
+const pressMatch = rows => byQuery(rows.filter(base)).filter(r => !state.org || r.org === state.org || r.with?.includes(state.org));
+const get = {
+  press: () => {
+    const rows = pressMatch(pressPool());
+    if (state.major) return rows.filter(r => (state.major === 'all' ? r.major : r.major === state.major));
+    if (deep.key !== deepKey() || !deep.rows.length) return rows;
+    const have = new Set(rows.map(r => r.id));
+    return rows.concat(deep.rows.filter(r => !have.has(r.id)));
+  },
+  services: () => {
+    const rows = byQuery((db.services || []).filter(base)).filter(r => {
+      if (state.kind && !r.kind.includes(state.kind)) return false;
+      if (state.who && !r.who.includes(state.who)) return false;
+      if (!state.sido) return true;
+      const national = !r.sido && !r.local;
+      if (state.sido === '전국') return national;
+      if (national) return state.nation;
+      return r.sido === state.sido && (!state.sgg || !r.sgg || r.sgg === state.sgg);
+    });
+    const near = r => (!state.sido || !r.sido ? 2 : state.sgg && r.sgg !== state.sgg ? 1 : 0);  // 고른 지역 → 그 시도 → 전국 순
+    const by = state.sort === 'reg' ? (a, b) => b.reg.localeCompare(a.reg) || b.views - a.views : (a, b) => b.views - a.views;
+    rows.sort((a, b) => near(a) - near(b) || by(a, b));
+    return rank(rows);
+  },
+  agenda: () => byQuery((db.agenda?.tasks || []).filter(base)),
+  group: () => {  // 정부가 대상별로 뽑아 둔 과제
+    const t = tokens(), g = db.agenda?.groups.find(x => x.name === state.group);
+    return (g?.cards || []).filter(c => t.every(x => norm(c.title + c.org.join('') + c.items.join('')).includes(x)));
+  },
+  saved: () => saved.filter(x => (!state.topic || x.row.topic?.includes(state.topic)) && tokens().every(t => norm(JSON.stringify(x.row)).includes(t))),
+};
+const filtering = () => Boolean(state.q.trim() || state.topic);
+
+/* ---------- 그리기 ---------- */
+const topics = r => (r.topic || []).map(t => topicLabel[t]).filter(Boolean).join(', ');
+const views = n => (n >= 10000 ? `조회 ${num(Math.round(n / 1000) / 10)}만` : `조회 ${num(n)}`);
+const row = {
+  press: (r, withDate) => `<a class="row" href="#p-${esc(r.id)}"><strong>${esc(r.title)}</strong>${r.sum ? `<span class="sum">${esc(r.sum)}</span>` : ''}
+    <span class="meta">${r.major ? `<b class="major">${MAJOR[r.major] || MAJOR.plan}</b> · ` : ''}<em>${esc(r.org)}${r.with?.length ? ` 외 ${r.with.length}곳` : ''}</em> · ${withDate ? day(r.date) + ' · ' : ''}${esc(topics(r))}</span></a>`,
+  services: r => `<a class="row" href="#s-${esc(r.id)}"><strong>${esc(r.name)}</strong>${r.sum ? `<span class="sum">${esc(r.sum)}</span>` : ''}
+    <span class="meta"><em>${esc(r.org)}</em>${r.kind?.length ? ' · ' + esc(r.kind.join(', ')) : ''}${r.due ? ' · ' + esc(r.due) : ''}${r.views ? ' · ' + views(r.views) : ''}</span></a>`,
+  agenda: r => `<a class="row task" href="#t-${esc(r.id)}"><span class="no">${esc(r.no ?? r.id)}</span><span><strong>${esc(r.title)}</strong><span class="meta">${esc([].concat(r.org).join(', '))}</span></span></a>`,
+};
+const WEEK = '일월화수목금토';
+const parts = iso => iso.split('-').map(Number);
+function day(iso) { const [y, m, d] = parts(iso); return y === new Date().getFullYear() ? `${m}월 ${d}일` : `${y}년 ${m}월 ${d}일`; }
+function weekday(iso) { const [y, m, d] = parts(iso); return WEEK[new Date(y, m - 1, d).getDay()] + '요일'; }
+const more = (total, shown) => (total > shown ? `<button class="more" data-act="more">${num(Math.min(PAGE, total - shown))}건 더 보기 (남은 ${num(total - shown)}건)</button>` : '');
+const none = () => `<p class="empty"><b>${state.q.trim() ? `‘${esc(state.q.trim())}’에 맞는 정책이 없어요.` : '조건에 맞는 정책이 없어요.'}</b> <button class="link" data-act="reset">조건 지우기</button></p>`;
+const wait = layer => (failed[layer] ? `<p class="empty"><b>${NAME[layer]} 자료를 불러오지 못했어요.</b> 잠시 뒤 새로 고쳐 주세요.</p>` : `<p class="wait">${NAME[layer]} 자료를 불러오는 중이에요.</p>`);
+const ready = { press: () => months.loaded.size > 0, services: () => db.services !== null, agenda: () => db.agenda !== null };
+
+function board() {
+  const c = db.meta.counts, keys = db.meta.topics, cols = ['agenda', 'press', 'services'];
+  const max = Object.fromEntries(cols.map(k => [k, Math.max(1, ...keys.map(t => c[t.key]?.[k] || 0))]));
+  const half = Math.ceil(keys.length / 2);
+  const table = list => `<table><thead><tr><th scope="col">분야</th><th scope="col">국정과제</th><th scope="col">한 달 발표</th><th scope="col">혜택</th></tr></thead><tbody>${list.map(t => `
+    <tr><th scope="row"><button data-topic="${t.key}">${esc(t.label)}</button></th>${cols.map(k => { const n = c[t.key]?.[k] || 0; return `<td><button data-topic="${t.key}" data-go="${k}" ${n ? '' : 'disabled'} aria-label="${esc(t.label)} ${NAME[k]} ${n}건">${num(n)}<i style="width:${n ? Math.max(3, n / max[k] * 100) : 0}%"></i></button></td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
+  return `<div class="board">${table(keys.slice(0, half))}${table(keys.slice(half))}</div>`;
+}
+
+function options(list, value, first) {
+  return `<option value="">${first}</option>` + list.map(([v, n]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(v)}${n ? ` ${num(n)}` : ''}</option>`).join('');
+}
+function tally(rows, pick) {
+  const m = new Map();
+  for (const r of rows) for (const v of [].concat(pick(r) ?? [])) if (v) m.set(v, (m.get(v) || 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1]);
+}
+const SIDO = ['서울', '경기', '인천', '부산', '대구', '전남광주', '대전', '울산', '세종', '강원', '충북', '충남', '전북', '경북', '경남', '제주'];
+function filters() {
+  const sel = (id, label, body, on) => `<select id="${id}" aria-label="${label}" class="${on ? 'on' : ''}">${body}</select>`;
+  const topic = sel('fTopic', '분야', `<option value="">모든 분야</option>` + db.meta.topics.map(t => `<option value="${t.key}" ${t.key === state.topic ? 'selected' : ''}>${esc(t.label)}</option>`).join(''), state.topic);
+  const v = state.view;
+  if (v === 'index') return filtering() ? topic : '';
+  const pick = (list, value) => list.map(([k, t]) => `<option value="${k}" ${k === value ? 'selected' : ''}>${t}</option>`).join('');
+  if (v === 'press') return topic + sel('fOrg', '부처', options(tally(pressPool(), r => [r.org, ...(r.with || [])]), state.org, '모든 부처'), state.org)
+    + sel('fMajor', '종류', pick([['', '모든 발표'], ['all', '대책·법령만'], ['plan', '대책·계획만'], ['law', '법령 개정만']], state.major), state.major);
+  if (v === 'services') {
+    const rows = db.services || [];
+    const sgg = state.sido && state.sido !== '전국' ? tally(rows.filter(r => r.sido === state.sido), r => r.sgg).sort((a, b) => a[0].localeCompare(b[0], 'ko')) : [];
+    return topic
+      + sel('fSido', '지역', `<option value="">모든 지역</option><option value="전국" ${state.sido === '전국' ? 'selected' : ''}>전국 공통만</option>` + SIDO.map(s => `<option ${s === state.sido ? 'selected' : ''}>${s}</option>`).join(''), state.sido)
+      + (sgg.length ? sel('fSgg', '시·군·구', options(sgg, state.sgg, `${state.sido} 전체`), state.sgg) : '')
+      + (state.sido && state.sido !== '전국' ? `<label><input type="checkbox" id="fNation" ${state.nation ? 'checked' : ''}>전국 공통 포함</label>` : '')
+      + sel('fWho', '대상', options(tally(rows, r => r.who), state.who, '모든 대상'), state.who)
+      + sel('fKind', '지원 형태', options(tally(rows, r => r.kind), state.kind, '모든 지원 형태'), state.kind)
+      + sel('fSort', '정렬', pick([['views', '조회 많은 순'], ['reg', '새로 등록된 순']], state.sort), false);
+  }
+  if (v === 'agenda') return (state.group ? '' : topic) + sel('fGroup', '대상', options((db.agenda?.groups || []).map(g => [g.name, g.cards.length]), state.group, '대상별로 보기'), state.group);
+  return topic;
+}
+
+const body = {
+  index() {
+    if (filtering()) {
+      const name = [state.q.trim() && `‘${esc(state.q.trim())}’`, state.topic && esc(topicLabel[state.topic])].filter(Boolean).join(' · ');
+      const blocks = ['agenda', 'press', 'services'].map(k => {
+        if (!ready[k]()) return wait(k);
+        const rows = k === 'press' ? rank(get[k]()) : get[k](), past = k === 'press' && months.all.length > months.loaded.size;
+        if (!rows.length && !past) return '';
+        return `<section class="part"><div class="head"><h2>${NAME[k]} ${num(rows.length)}건</h2>${past ? `<p>${since()}</p>` : k === 'services' && state.sido ? `<p>${esc(place())}</p>` : ''}</div>${rows.slice(0, 5).map(r => row[k](r, true)).join('')}${rows.length > 5 ? `<button class="more" data-go="${k}">${NAME[k]} ${num(rows.length)}건 모두 보기</button>` : ''}${past && rows.length <= 5 ? '<button class="more" data-go="press" data-deep="1">지난 발표까지 모두 찾기</button>' : ''}</section>`;
+      }).join('');
+      return blocks ? `<p class="sr">${name} 검색 결과</p>${blocks}` : none();
+    }
+    const major = (months.major || []).slice(0, 8), top = (db.services || []).slice().sort((a, b) => b.views - a.views).slice(0, 8);
+    const who = tally(db.services || [], r => r.who);
+    return `<section class="part"><div class="head"><h2>새로 나온 대책·법령</h2><button class="link" data-go="press" data-major="all">모두 보기</button></div>
+        ${months.major ? major.map(r => row.press(r, true)).join('') || none() : wait('press')}</section>
+      ${who.length ? `<section class="part"><div class="head"><h2>대상으로 혜택 찾기</h2></div>
+        <div class="who">${who.map(([w, n]) => `<button data-go="services" data-who="${esc(w)}"><span>${esc(w)}</span><b>${num(n)}</b></button>`).join('')}</div></section>` : ''}
+      ${db.meta.sources.services?.count ? `<section class="part"><div class="head"><h2>많이 찾는 혜택</h2><button class="link" data-go="services">모두 보기</button></div>
+        ${db.services ? `<div class="two">${top.map(r => row.services(r)).join('')}</div>` : wait('services')}</section>` : ''}`;
+  },
+  press() {
+    if (!ready.press()) return wait('press');
+    const rows = get.press(), shown = rows.slice(0, state.shown), groups = new Map();
+    for (const r of shown) groups.set(r.date, [...(groups.get(r.date) || []), r]);
+    const count = Object.fromEntries(tally(rows, r => r.date));
+    const next = state.major ? '' : months.all.find(m => !months.loaded.has(m)), narrowed = filtering() || state.org;
+    const done = deep.key === deepKey() && !deep.busy, busy = deep.key === deepKey() && deep.busy;
+    const find = busy ? `<button class="more" disabled>${deep.total}달 가운데 ${deep.at + 1}번째 달을 찾는 중이에요.</button>` : '<button class="more" data-act="deep">지난 발표까지 모두 찾기</button>';
+    const older = !next || shown.length < rows.length ? '' : narrowed ? (done ? '' : find) : `<button class="more" data-act="older" data-month="${next}">${ym(next)} 발표 더 불러오기</button>`;
+    return listNote(rows.length, '건', next && !(narrowed && done) ? since() : '') + (rows.length ? [...groups].map(([d, list]) => `<section class="day"><h2>${day(d)}<span>${weekday(d)} ${num(count[d])}건</span></h2><div>${list.map(r => row.press(r)).join('')}</div></section>`).join('') + more(rows.length, shown.length) : older ? `<p class="empty"><b>${since()} 나온 발표에는 없어요.</b></p>` : none()) + older;
+  },
+  services() {
+    if (!db.meta.sources.services?.count) return `<p class="note"><b>혜택 자료는 아직 연결 전이에요.</b> 공공데이터포털 키를 등록하면 정부24의 혜택·지원 제도가 여기에 들어와요.</p>`;
+    if (!ready.services()) return wait('services');
+    const rows = get.services();
+    return listNote(rows.length, '건') + (rows.length ? rows.slice(0, state.shown).map(r => row.services(r)).join('') + more(rows.length, state.shown) : none());
+  },
+  agenda() {
+    if (!ready.agenda()) return wait('agenda');
+    if (state.group) {
+      const cards = get.group();
+      return cards.length ? listNote(cards.length, '개', '정부가 대상별로 뽑아 둔 과제') + `<div class="two">${cards.map(c => `<article class="card"><h2>${esc(c.title)}</h2><ul>${c.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p>${esc(c.org.join(', '))}</p></article>`).join('')}</div>` : none();
+    }
+    const rows = get.agenda(), hit = new Set(rows.map(r => r.id));
+    if (!rows.length) return none();
+    return listNote(rows.length, '개 과제') + db.agenda.goals.map(g => {
+      const inside = g.strategies.map(s => ({ ...s, tasks: db.agenda.tasks.filter(t => t.strategy === s.name && t.goal === g.name && hit.has(t.id)) })).filter(s => s.tasks.length);
+      return inside.length ? `<section class="goal"><h2><small>국정목표 ${g.no}</small>${esc(g.name)}</h2><div>${inside.map(s => `<section><h3>${esc(s.name)}</h3>${s.tasks.map(row.agenda).join('')}</section>`).join('')}</div></section>` : '';
+    }).join('');
+  },
+  saved() {
+    if (!saved.length) return `<p class="empty"><b>아직 보관한 정책이 없어요.</b> 정책을 열고 ‘보관’을 누르면 여기에 모여요. 모은 목록은 표로 복사해 한글이나 엑셀에 붙일 수 있어요.</p>`;
+    const rows = get.saved();
+    if (!rows.length) return none();
+    return listNote(rows.length, '건') + ['agenda', 'press', 'services'].map(k => {
+      const list = rows.filter(x => x.layer === k);
+      return list.length ? `<section class="part"><div class="head"><h2>${NAME[k]} ${num(list.length)}건</h2></div>${list.map(x => row[k](x.row, true)).join('')}</section>` : '';
+    }).join('');
+  },
+};
+const listNote = (n, unit, note = '') => `<div class="head count"><p role="status"><b>${num(n)}${unit}</b>${note ? ` <span>${esc(note)}</span>` : ''}</p><button class="link" data-act="copy">표로 복사</button></div>`;
+const place = () => state.sido === '전국' ? '전국 공통만' : [state.sido, state.sgg].filter(Boolean).join(' ') + (state.nation ? ', 전국 공통 포함' : '');
+const ym = m => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월`;
+const since = () => { const m = [...months.loaded].sort()[0]; return m ? ym(m) + '부터' : ''; };
+
+function lead() {
+  const s = db.meta.sources, v = state.view;
+  if (v === 'index') {
+    const newest = db.press[0]?.date, list = db.press.filter(r => r.date === newest);
+    return newest ? `${day(newest)} 부처 발표 <b>${num(list.length)}건</b>, 그중 대책·법령 <b>${num(list.filter(r => r.major).length)}건</b>이 나왔어요.` : '국정과제, 부처 발표, 혜택·지원 제도를 한곳에서 찾아요.';
+  }
+  if (v === 'press') return s.press?.from ? `${day(s.press.from)}부터 ${day(s.press.to)}까지 부처가 낸 보도자료 ${num(s.press.count)}건이에요.` : '';
+  if (v === 'services') return s.services?.count ? `중앙정부와 지자체의 혜택 ${num(s.services.count)}건이에요.` : '정부24의 혜택·지원 제도를 모으는 곳이에요.';
+  if (v === 'agenda') return db.agenda ? `${esc(db.agenda.about)} 국정목표 ${db.agenda.goals.length}개, 과제 ${db.agenda.tasks.length}개, 주요내용 ${num(db.agenda.points)}개예요.` : '';
+  return '이 기기에만 저장돼요.';
+}
+
+function render() {
+  if (!db.meta) return;
+  const v = state.view;
+  document.querySelectorAll('.tabs a').forEach(a => (a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  const f = filtering();
+  $('nPress').textContent = f && ready.press() ? num(get.press().length) : '';
+  $('nServices').textContent = f && ready.services() ? num(get.services().length) : '';
+  $('nAgenda').textContent = f && ready.agenda() ? num(get.agenda().length) : '';
+  $('nSaved').textContent = saved.length ? num(saved.length) : '';
+  $('title').textContent = TITLES[v];
+  $('lead').innerHTML = lead();
+  $('filters').innerHTML = filters();
+  $('board').innerHTML = v === 'index' && !f ? board() : '';
+  $('main').innerHTML = body[v]();
+  foot();
+}
+function foot() {
+  const s = db.meta.sources, at = x => (x?.at ? `${day(x.at.slice(0, 10))} ${x.at.slice(11, 16)} 기준${x.ok === false ? ', 그 뒤 갱신에 실패해 지난 자료예요' : ''}` : '아직 없음');
+  $('sources').innerHTML = `자료: 정책브리핑 보도자료(${at(s.press)}), 정책브리핑 국정과제(${at(s.agenda)})${s.services?.count ? `, ${esc(s.services.via)}(${s.services.note ? esc(s.services.note) : at(s.services)})` : ''}.`;
+}
+
+/* ---------- 상세 ---------- */
+const shardOf = id => { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 1000003; return h % SHARDS; };
+const dl = pairs => { const p = pairs.filter(x => x[1]); return p.length ? `<dl class="facts">${p.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''; };
+const block = (h, t) => (t ? `<h3>${h}</h3><div class="text">${esc(t)}</div>` : '');
+function sheet(layer, r, inner, url, urlLabel) {
+  $('sheetBody').innerHTML = `<div class="top"><span>${NAME[layer]} · ${esc(topics(r))}</span><button data-act="close" aria-label="닫기">×</button></div>
+    <div class="body"><h2 id="sheetTitle">${esc(r.title || r.name)}</h2>
+    <div class="act">${safeUrl(url) ? `<a class="go" href="${esc(url)}" target="_blank" rel="noopener">${urlLabel}</a>` : ''}
+    <button data-act="save" data-layer="${layer}" data-id="${esc(r.id)}" aria-pressed="${isSaved(layer, r.id)}">${isSaved(layer, r.id) ? '보관함에서 빼기' : '보관'}</button>
+    ${safeUrl(url) ? `<button data-act="link" data-url="${esc(url)}">주소 복사</button>` : ''}</div>${inner}</div>`;
+  if (!$('sheet').open) $('sheet').showModal();
+  $('sheet').scrollTop = 0;
+}
+const find = (layer, id) => (layer === 'press' ? [...db.press, ...(months.major || []), ...deep.rows] : layer === 'services' ? db.services || [] : db.agenda?.tasks || []).find(r => String(r.id) === id) || saved.find(x => x.layer === layer && x.id === id)?.row;
+
+const serviceUrl = (r, d) => safeUrl(d?.url) || (r.seq ? `https://plus.gov.kr/portal/benefitV2/benefitTotalSrvcList/benefitSrvcDtl?svcSeq=${r.seq}&bnefType=all&svcId=${encodeURIComponent(r.id)}` : 'https://plus.gov.kr/');
+const pressUrl = r => 'https://www.korea.kr/briefing/pressReleaseView.do?newsId=' + encodeURIComponent(r.id);
+
+// 과제 이름과 소제목에서 드문 낱말일수록 크게 쳐서, 같은 분야 안에서 가까운 발표·혜택을 찾는다
+const STOP = new Set(('위한 통한 대한 있는 하는 따른 없는 지원 강화 확대 추진 구축 조성 개선 혁신 육성 활성화 실현 확립 보장 제공 도입 마련 대응 체계 기반 제도 정책 사업 서비스 관리 국민 국가 대한민국 정부 사회 미래 향상 함께 '
+  + '모두 든든한 투명성 책임성 안전한 건강한 국제사회 새로운 지속가능한 맞춤형 촘촘한 두텁고 전국 국내 글로벌 세계 경쟁력 선진화 내실화 고도화 수준 제고 확산 신속 역량 전문 전문성 인프라 거버넌스 시설 책임 참여 안정 협력 예방 통제 불합리한 사람 환경 누구나 획득 진입 '
+  + '운영 투자 공급 부담 완화 해소 사각지대 성장 발전 완성 정상화 시스템 플랫폼 생태계 네트워크 인재 양성 주도 중심 연계 통합 효율화 합리화 최고 최대 신규 기본 종합 특별 국가책임 권리 가치 규제').split(' '));
+const words = task => [...new Set([task.title, ...task.heads].join(' ').split(/[^0-9A-Za-z가-힣]+/)
+  .map(w => (w.length > 2 ? w.replace(/(으로|에서|에게|하는|되는|을|를|의|로|과|와|에|이|가|은|는)$/, '') : w).toLowerCase()).filter(w => w.length > 1 && !STOP.has(w)))];
+function nearest(task, rows) {
+  const pool = rows.filter(r => r.topic?.some(t => task.topic.includes(t))).map(r => [r, (' ' + (r.title || r.name)).toLowerCase().replace(/[^0-9a-z가-힣]+/g, ' ')]);
+  const score = new Map();
+  for (const w of words(task)) {
+    const found = pool.filter(([, t]) => t.includes(w.length > 2 ? w : ' ' + w));  // 두 글자 낱말은 단어 첫머리에서만
+    const rare = found.length / pool.length < 0.03, gain = Math.log(pool.length / (found.length || 1)) * (w.length > 2 ? 1.3 : 1);
+    for (const [r] of found) { const s = score.get(r) || [0, 0, 0]; s[0] += gain; s[1] += rare && w.length > 2 ? 1 : 0; s[2]++; score.set(r, s); }
+  }
+  return [...score].filter(([, s]) => s[0] >= 4.5 && (s[1] || s[2] > 1)).sort((x, y) => y[1][0] - x[1][0]).slice(0, 5).map(x => x[0]);
+}
+const known = () => [...new Map([...db.press, ...(months.major || []), ...deep.rows].map(r => [r.id, r])).values()];
+const list = (h, items) => (items?.length ? `<h3>${h}</h3><ul class="lines">${items.map(x => (/^[*※]/.test(x) ? `<li class="note2">${esc(x)}</li>` : `<li>${esc(x)}</li>`)).join('')}</ul>` : '');
+const open = {
+  press(r) {
+    sheet('press', r, (r.sum ? `<p class="say">${esc(r.sum)}</p>` : '') + dl([['발표한 곳', [r.org, ...(r.with || [])].join(', ')], ['발표한 날', `${day(r.date)} ${weekday(r.date)}`], ['종류', MAJOR[r.major]], ['분야', topics(r)]]), pressUrl(r), '정책브리핑에서 원문 보기');
+  },
+  async services(r) {
+    const facts = d => dl([['담당', [r.org, d?.dept].filter(Boolean).join(' ')], ['대상', (r.who || []).join(', ')], ['나이', r.age ? `${r.age[0] ? r.age[0] + '세부터' : ''} ${r.age[1] ? r.age[1] + '세까지' : ''}`.trim() : ''], ['지원 형태', (r.kind || []).join(', ')], ['접수', d?.where], ['문의', d?.tel], ['고친 날', d?.upd && day(d.upd)]]);
+    sheet('services', r, `<p class="say">${esc(r.sum)}</p><p class="wait">자세한 내용을 불러오는 중이에요.</p>`, serviceUrl(r), '정부24에서 보기');
+    const mine = location.hash;
+    let d = null;
+    try { d = (await load(`services/${String(shardOf(r.id)).padStart(2, '0')}.json`)).find(x => x.id === r.id); } catch { /* 아래에서 안내 */ }
+    if (location.hash !== mine || !$('sheet').open) return;
+    const apply = safeUrl(d?.apply) ? `<p class="more-link"><a href="${esc(d.apply)}" target="_blank" rel="noopener">온라인으로 신청하는 곳</a></p>` : '';
+    sheet('services', r, `<p class="say">${esc(d?.sum || r.sum)}</p>${facts(d)}` + (d ? block('지원 대상', d.target) + block('선정 기준', d.criteria) + block('지원 내용', d.content) + block('신청 기한', d.due) + block('신청 방법', d.how) + apply + block('낼 서류', d.docs)
+      : '<p class="empty"><b>자세한 내용을 불러오지 못했어요.</b> 정부24에서 확인해 주세요.</p>'), serviceUrl(r, d), '정부24에서 보기');
+  },
+  async agenda(r) {
+    const facts = dl([['번호', `${r.no ?? r.id}번`], ['국정목표', r.goal], ['추진전략', r.strategy], ['주관', [].concat(r.org).join(', ')]]);
+    const show = (inner, url) => sheet('agenda', r, facts + inner, url || r.url || db.agenda?.url, '과제 원문(PDF) 보기');
+    show('<p class="wait">자세한 내용을 불러오는 중이에요.</p>');
+    const mine = location.hash;
+    let d = null;
+    try { d = (await load('agenda-detail.json')).find(x => x.id === r.id); } catch { /* 아래에서 안내 */ }
+    if (location.hash !== mine || !$('sheet').open) return;
+    const near = (layer, rows, title) => { const f = r.heads ? nearest(r, rows) : []; return f.length ? `<h3>${title}</h3>${f.map(x => row[layer](x, true)).join('')}` : ''; };
+    const points = d?.points.map(p => `<li><b>${esc(p.h)}</b> ${esc(p.t)}${p.s.length ? `<ul>${p.s.map(x => `<li>${esc(x.replace(/^-\s*/, ''))}</li>`).join('')}</ul>` : ''}</li>`).join('');
+    show((d ? list('과제 목표', d.aim) + `<h3>주요 내용</h3><ul class="points">${points}</ul>` + list('기대 효과', d.effect) : '<p class="empty"><b>자세한 내용을 불러오지 못했어요.</b> 원문에서 확인해 주세요.</p>')
+      + near('press', known(), '비슷한 낱말이 나온 발표') + near('services', db.services || [], '비슷한 낱말이 나온 혜택'));
+  },
+};
+
+/* ---------- 주소(#) ---------- */
+function route() {
+  const h = location.hash.slice(1), m = /^([pst])-([\w-]+)$/.exec(h);
+  if (m) {
+    const layer = Object.keys(PREFIX).find(k => PREFIX[k] === m[1]);
+    if (!inApp) state.view = layer;
+    render();
+    openWhenReady(layer, m[2], h);
+    return;
+  }
+  if ($('sheet').open) $('sheet').close();
+  const v = TITLES[h] ? h : 'index';
+  if (v !== state.view) { state.view = v; state.shown = PAGE; scrollTo(0, 0); }
+  if (v === 'index') Object.assign(state, { org: '', major: '', group: '', who: '', kind: '' });  // 색인에는 이 조건을 보여줄 칸이 없다
+  render();
+}
+async function openWhenReady(layer, id, h) {
+  if (location.hash.slice(1) !== h || failed.meta) return;
+  const r = db.meta && find(layer, id);
+  if (r) return open[layer](r);
+  const came = db.meta && (ready[layer]() || failed[layer]) && (layer !== 'press' || ((months.loaded.size > 1 || months.all.length < 2 || failed.press) && (months.major || failed.major)));
+  if (!came) return void setTimeout(() => openWhenReady(layer, id, h), 150);
+  const next = layer === 'press' && months.all.find(m => !months.loaded.has(m));  // 오래된 글의 주소로 들어오면 그 달까지 받아 본다
+  if (next) { try { await loadMonth(next); } catch { return toast('지난 발표를 불러오지 못했어요. 새로 고쳐 주세요.'); } return openWhenReady(layer, id, h); }
+  toast(failed[layer] ? '자료를 불러오지 못했어요. 새로 고쳐 주세요.' : '이 정책을 찾지 못했어요. 주소가 바뀌었거나 자료에서 빠졌을 수 있어요.');
+}
+function closeSheet() {
+  if (inApp) history.back(); else location.hash = state.view;
+}
+
+/* ---------- 누르기·입력 ---------- */
+let timer;
+function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(timer); timer = setTimeout(() => { $('toast').hidden = true; }, 3200); }
+function set(patch) { Object.assign(state, { shown: PAGE }, patch); render(); }
+function goView(v, patch = {}) { Object.assign(state, { shown: PAGE }, patch); if (location.hash.slice(1) === v) { state.view = v; render(); } else location.hash = v; scrollTo(0, 0); }
+
+async function copyTable() {
+  const v = state.view, all = x => [].concat(x ?? []).join(', '), cells = {
+    press: r => [r.date, all([r.org, ...(r.with || [])]), r.title, MAJOR[r.major] || '', topics(r), pressUrl(r)],
+    services: r => [r.name, r.org, all(r.kind), r.sum, r.due, serviceUrl(r)],
+    agenda: r => [String(r.no ?? r.id), r.title, all(r.org), r.strategy || '', r.goal || '', r.url || ''],
+  };
+  const heads = { press: ['날짜', '부처', '제목', '종류', '분야', '주소'], services: ['이름', '담당', '지원 형태', '요약', '신청 기한', '주소'], agenda: ['번호', '과제', '주관', '추진전략', '국정목표', '주소'] };
+  let rows, head, total = 0;
+  if (v === 'saved') {
+    head = ['구분', '날짜', '기관', '이름', '주소'];
+    rows = get.saved().map(({ layer, row: r }) => [NAME[layer], r.date || '', all([].concat(r.org, r.with || [])), r.title || r.name, cells[layer](r).at(-1)]);
+  } else if (v === 'agenda' && state.group) {
+    head = ['대상', '과제', '내용', '부처'];
+    rows = get.group().map(c => [state.group, c.title, c.items.join(' / '), all(c.org)]);
+  } else { const found = get[v](); head = heads[v]; total = found.length; rows = found.slice(0, COPY_MAX).map(cells[v]); }
+  const flat = s => String(s ?? '').replace(/[\t\r\n]+/g, ' ');
+  const text = [head, ...rows].map(r => r.map(flat).join('\t')).join('\n');
+  const htmlText = `<table border="1"><tr>${head.map(h => `<th>${esc(h)}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${esc(flat(c))}</td>`).join('')}</tr>`).join('')}</table>`;
+  try {
+    if (window.ClipboardItem && navigator.clipboard.write) await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([htmlText], { type: 'text/html' }) })]);
+    else await navigator.clipboard.writeText(text);
+    toast(total > rows.length ? `${num(total)}건 가운데 앞에서부터 ${num(rows.length)}건을 복사했어요. 더 필요하면 조건을 좁혀 주세요.` : `${num(rows.length)}건을 표로 복사했어요. 한글이나 엑셀에 붙여넣으세요.`);
+  } catch { try { await navigator.clipboard.writeText(text); toast(`${num(rows.length)}건을 복사했어요.`); } catch { toast('이 브라우저에서는 복사할 수 없어요.'); } }
+}
+
+const acts = {
+  more() { state.shown += PAGE; render(); },
+  reset() { $('q').value = ''; Object.assign(state, { q: '', topic: '', org: '', major: '', group: '', sido: '', sgg: '', who: '', kind: '' }); store.set('policy.region', {}); set({}); },
+  deep: deepSearch,
+  async older(b) { b.disabled = true; b.textContent = '불러오는 중이에요.'; try { await loadMonth(b.dataset.month); state.shown += PAGE; } catch { toast('불러오지 못했어요. 다시 눌러 주세요.'); } render(); },
+  copy: copyTable,
+  close: closeSheet,
+  save(b) {
+    const r = find(b.dataset.layer, b.dataset.id); if (!r) return;
+    toggleSave(b.dataset.layer, r);
+    const on = isSaved(b.dataset.layer, r.id);
+    b.setAttribute('aria-pressed', on); b.textContent = on ? '보관함에서 빼기' : '보관';
+    toast(on ? '보관함에 넣었어요.' : '보관함에서 뺐어요.'); render();
+  },
+  async link(b) { try { await navigator.clipboard.writeText(b.dataset.url); toast('주소를 복사했어요.'); } catch { toast(b.dataset.url); } },
+};
+document.addEventListener('click', e => {
+  const a = e.target.closest('a.row'); if (a) inApp = true;
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.act) return acts[b.dataset.act](b);
+  if (b.dataset.topic) { $('q').value = ''; return goView(b.dataset.go || 'index', { topic: b.dataset.topic, q: '', org: '', major: '', group: '', who: '', kind: '' }); }
+  if (!b.dataset.go) return;
+  goView(b.dataset.go, b.dataset.major ? { major: b.dataset.major } : b.dataset.who ? { who: b.dataset.who, kind: '' } : b.dataset.go === 'agenda' ? { group: '' } : {});
+  if (b.dataset.deep) deepSearch();
+});
+$('filters').addEventListener('change', e => {
+  const map = { fTopic: 'topic', fOrg: 'org', fSido: 'sido', fSgg: 'sgg', fWho: 'who', fKind: 'kind', fSort: 'sort', fMajor: 'major', fGroup: 'group' }, id = e.target.id;
+  const patch = id === 'fNation' ? { nation: e.target.checked } : { [map[id]]: e.target.value };
+  if (id === 'fSido') patch.sgg = '';
+  set(patch);
+  if (/fSido|fSgg|fNation/.test(id)) store.set('policy.region', { sido: state.sido, sgg: state.sgg, nation: state.nation });
+  $(id)?.focus();
+});
+let typing;
+$('q').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => set({ q: $('q').value }), 160); });
+$('searchForm').addEventListener('submit', e => { e.preventDefault(); clearTimeout(typing); set({ q: $('q').value }); $('q').blur(); });
+$('sheet').addEventListener('cancel', e => { e.preventDefault(); closeSheet(); });
+$('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
+addEventListener('hashchange', () => { route(); if (!/^#[pst]-/.test(location.hash)) inApp = false; });
+
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ state }));
+if (hot?.ready) hot.ready(start); else start(hot?.data ?? {});
+}
