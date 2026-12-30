@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-29T23:24+09:00",
+ "updated": "2026-12-30T09:34+09:00",
  "recentDays": 30,
  "topics": [
   {
@@ -66,9 +66,9 @@
    "at": "2026-12-29T22:46+09:00"
   },
   "press": {
-   "count": 45814,
+   "count": 45843,
    "from": "2025-06-04",
-   "to": "2026-12-29",
+   "to": "2026-12-30",
    "months": [
     "2026-12",
     "2026-11",
@@ -91,7 +91,7 @@
     "2025-06"
    ],
    "ok": true,
-   "at": "2026-12-29T23:14+09:00"
+   "at": "2026-12-30T09:34+09:00"
   },
   "services": {
    "count": 10859,
@@ -104,62 +104,62 @@
  "counts": {
   "housing": {
    "agenda": 4,
-   "press": 85,
+   "press": 87,
    "services": 473
   },
   "jobs": {
    "agenda": 6,
-   "press": 162,
+   "press": 161,
    "services": 498
   },
   "welfare": {
    "agenda": 15,
-   "press": 160,
+   "press": 159,
    "services": 3992
   },
   "health": {
    "agenda": 5,
-   "press": 254,
+   "press": 258,
    "services": 1385
   },
   "education": {
    "agenda": 5,
-   "press": 141,
+   "press": 137,
    "services": 1343
   },
   "economy": {
    "agenda": 14,
-   "press": 436,
+   "press": 439,
    "services": 321
   },
   "business": {
    "agenda": 14,
-   "press": 292,
+   "press": 294,
    "services": 492
   },
   "tech": {
    "agenda": 14,
-   "press": 480,
+   "press": 475,
    "services": 86
   },
   "climate": {
    "agenda": 9,
-   "press": 213,
+   "press": 211,
    "services": 284
   },
   "agri": {
    "agenda": 7,
-   "press": 401,
+   "press": 393,
    "services": 1792
   },
   "safety": {
    "agenda": 9,
-   "press": 347,
+   "press": 344,
    "services": 603
   },
   "culture": {
    "agenda": 7,
-   "press": 153,
+   "press": 156,
    "services": 569
   },
   "security": {
@@ -169,7 +169,7 @@
   },
   "admin": {
    "agenda": 23,
-   "press": 286,
+   "press": 289,
    "services": 166
   }
  }
