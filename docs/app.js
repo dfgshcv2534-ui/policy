@@ -83,7 +83,10 @@ async function deepSearch() {
 const guard = (name, p) => p.catch(() => { failed[name] = true; }).then(render);
 
 async function start(kept) {
-  Object.assign(state, kept && kept.state);
+  if (kept?.state) {  // 새 판으로 바뀌기 전에 보던 곳을 이어서 보여준다
+    Object.assign(state, kept.state);
+    if (!/^#[pst]-/.test(location.hash)) try { history.replaceState(null, '', '#' + hashOf(state.view)); } catch { /* 처음 화면부터 */ }
+  }
   saved = store.get('policy.saved', []).filter(x => x && PREFIX[x.layer] && x.row);
   Object.assign(state, store.get('policy.region', {}));
   $('q').value = state.q;
@@ -440,13 +443,11 @@ const open = {
 };
 
 /* ---------- 주소(#) ---------- */
-// 홈에서 찾던 검색어와 분야는 주소에 적어 둔다(#index?q=월세&t=housing). 뒤로 가기가 통하고 주소를 그대로 나눌 수 있다
+// 홈에서 찾던 분야와 검색어는 주소에 적어 둔다(#topic-housing, #index?q=월세&t=housing). 뒤로 가기가 통하고 주소를 그대로 나눌 수 있다
 function hashOf(v) {
-  const p = new URLSearchParams();
-  if (v === 'index' && state.q.trim()) p.set('q', state.q.trim());
-  if (v === 'index' && state.topic) p.set('t', state.topic);
-  const s = String(p);
-  return v + (s ? '?' + s : '');
+  const q = state.q.trim(), t = state.topic;
+  if (v !== 'index' || (!q && !t)) return v;
+  return q ? 'index?' + new URLSearchParams(t ? { q, t } : { q }) : 'topic-' + t;
 }
 function route() {
   const h = location.hash.slice(1), m = /^([pst])-([\w-]+)$/.exec(h);
@@ -459,8 +460,9 @@ function route() {
   }
   if ($('sheet').open) $('sheet').close();
   const [name, query] = h.split('?'), v = Object.hasOwn(TITLES, name) ? name : 'index', p = new URLSearchParams(v === 'index' ? query : ''), was = hashOf(state.view);
+  const topic = /^topic-(\w+)$/.exec(name)?.[1] || p.get('t') || '';
   if (v === 'index') {
-    Object.assign(state, { q: p.get('q') || '', topic: p.get('t') || '', org: '', major: '', group: '', who: '', kind: '' });  // 홈에는 뒤의 다섯 조건을 보여줄 칸이 없다
+    Object.assign(state, { q: p.get('q') || '', topic, org: '', major: '', group: '', who: '', kind: '' });  // 홈에는 뒤의 다섯 조건을 보여줄 칸이 없다
     if (db.meta && !Object.hasOwn(topicLabel, state.topic)) state.topic = '';
     if ($('q').value.trim() !== state.q) $('q').value = state.q;
   }
@@ -546,7 +548,7 @@ const acts = {
 document.addEventListener('click', e => {
   const a = e.target.closest('a');
   if (a?.matches('.row')) inApp = true;
-  if (a?.matches('.bar a') && a.hash === (location.hash || '#index')) scrollTo({ top: 0, behavior: 'smooth' });  // 지금 보는 탭을 다시 누르면 맨 위로
+  if (a?.matches('.bar a') && a.hash === (location.hash || '#index')) scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });  // 지금 보는 탭을 다시 누르면 맨 위로
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.act) return acts[b.dataset.act](b);
   if (b.dataset.q) { $('q').value = b.dataset.q; return set({ q: b.dataset.q }); }
