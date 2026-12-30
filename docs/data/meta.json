@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-30T09:38+09:00",
+ "updated": "2026-12-30T10:14+09:00",
  "recentDays": 30,
  "topics": [
   {
@@ -90,22 +90,22 @@
     "2025-07",
     "2025-06"
    ],
-   "ok": true,
-   "at": "2026-12-30T09:38+09:00"
+   "ok": false,
+   "at": "2026-12-30T09:38+09:00",
+   "error": "https://www.korea.kr/briefing/pressReleaseList.do 요청 실패: HTTPSConnectionPool(host='www.korea.kr', port=443): Max retries exceeded with url: /briefing/pressReleaseList.do?pageIndex=1&startDate=2026-12-"
   },
   "services": {
-   "count": 10859,
-   "ok": true,
-   "at": "2026-12-28T00:00+09:00",
+   "count": 10842,
    "via": "행정안전부 공공서비스 정보",
-   "note": "공개 저장소에 있는 사본, 2026년 12월 28일 기준. 지원 내용과 요약은 11월 29일 기준"
+   "ok": true,
+   "at": "2026-12-30T10:14+09:00"
   }
  },
  "counts": {
   "housing": {
    "agenda": 4,
    "press": 87,
-   "services": 473
+   "services": 471
   },
   "jobs": {
    "agenda": 6,
@@ -115,22 +115,22 @@
   "welfare": {
    "agenda": 15,
    "press": 159,
-   "services": 3992
+   "services": 3988
   },
   "health": {
    "agenda": 5,
    "press": 258,
-   "services": 1385
+   "services": 1381
   },
   "education": {
    "agenda": 5,
    "press": 137,
-   "services": 1343
+   "services": 1339
   },
   "economy": {
    "agenda": 14,
    "press": 439,
-   "services": 321
+   "services": 320
   },
   "business": {
    "agenda": 14,
@@ -145,12 +145,12 @@
   "climate": {
    "agenda": 9,
    "press": 211,
-   "services": 284
+   "services": 285
   },
   "agri": {
    "agenda": 7,
    "press": 393,
-   "services": 1792
+   "services": 1788
   },
   "safety": {
    "agenda": 9,
@@ -160,7 +160,7 @@
   "culture": {
    "agenda": 7,
    "press": 156,
-   "services": 569
+   "services": 568
   },
   "security": {
    "agenda": 18,
