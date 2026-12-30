@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-30T10:58+09:00",
+ "updated": "2026-12-30T11:33+09:00",
  "recentDays": 30,
  "topics": [
   {
@@ -66,7 +66,7 @@
    "at": "2026-12-29T22:46+09:00"
   },
   "press": {
-   "count": 45868,
+   "count": 45886,
    "from": "2025-06-04",
    "to": "2026-12-30",
    "months": [
@@ -91,19 +91,19 @@
     "2025-06"
    ],
    "ok": true,
-   "at": "2026-12-30T10:58+09:00"
+   "at": "2026-12-30T11:32+09:00"
   },
   "services": {
    "count": 10842,
    "via": "행정안전부 공공서비스 정보",
    "ok": true,
-   "at": "2026-12-30T10:18+09:00"
+   "at": "2026-12-30T11:33+09:00"
   }
  },
  "counts": {
   "housing": {
    "agenda": 4,
-   "press": 87,
+   "press": 89,
    "services": 471
   },
   "jobs": {
@@ -118,7 +118,7 @@
   },
   "health": {
    "agenda": 5,
-   "press": 261,
+   "press": 262,
    "services": 1381
   },
   "education": {
@@ -128,32 +128,32 @@
   },
   "economy": {
    "agenda": 14,
-   "press": 442,
+   "press": 443,
    "services": 320
   },
   "business": {
    "agenda": 14,
-   "press": 295,
+   "press": 297,
    "services": 492
   },
   "tech": {
    "agenda": 14,
-   "press": 480,
+   "press": 482,
    "services": 86
   },
   "climate": {
    "agenda": 9,
-   "press": 212,
+   "press": 213,
    "services": 285
   },
   "agri": {
    "agenda": 7,
-   "press": 394,
+   "press": 399,
    "services": 1788
   },
   "safety": {
    "agenda": 9,
-   "press": 346,
+   "press": 347,
    "services": 603
   },
   "culture": {
@@ -163,12 +163,12 @@
   },
   "security": {
    "agenda": 18,
-   "press": 233,
+   "press": 238,
    "services": 529
   },
   "admin": {
    "agenda": 23,
-   "press": 290,
+   "press": 291,
    "services": 166
   }
  }
