@@ -119,20 +119,27 @@ def build(root: Path = DATA, *, only: set[str] | None = None, backfill_days: int
         "press": lambda old: update_press(session, root, old, backfill_days=backfill_days),
         "services": lambda old: update_services(session, root, old),
     }
-    for name, job in jobs.items():
-        if only and name not in only:
-            continue
-        old = status.get(name, {})
-        if name == "services" and not api_key():
-            log.info("DATA_GO_KR_KEY 가 없어 혜택은 지난 자료를 그대로 둔다")
-            continue
-        tried.append(name)
+
+    def run(name: str) -> None:
+        old = {k: v for k, v in status.get(name, {}).items() if k != "error"}
         try:
-            status[name] = {**job(old), "ok": True, "at": kst_now().isoformat(timespec="minutes")}
+            status[name] = {**jobs[name](old), "ok": True, "at": kst_now().isoformat(timespec="minutes")}
             log.info("%s 갱신: %d건", name, status[name]["count"])
         except Exception as e:  # noqa: BLE001  한 출처의 문제로 전체를 멈추지 않는다
             log.warning("%s 실패, 지난 데이터 유지: %s", name, redact(e))
             status[name] = {**old, "ok": False, "error": redact(e)[:200]}
+
+    for name in jobs:
+        if only and name not in only:
+            continue
+        if name == "services" and not api_key():
+            log.info("DATA_GO_KR_KEY 가 없어 혜택은 지난 자료를 그대로 둔다")
+            continue
+        tried.append(name)
+        run(name)
+    for name in [n for n in tried if not status[n]["ok"]]:  # 잠깐 접속이 안 됐을 수 있어 맨 끝에 한 번 더
+        log.info("%s 다시 시도", name)
+        run(name)
     write_meta(root, status)
     return {"tried": tried, "sources": status}
 

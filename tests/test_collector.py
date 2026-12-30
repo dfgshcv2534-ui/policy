@@ -371,6 +371,23 @@ def test_build_keeps_old_data_when_source_fails(tmp_path, monkeypatch):
     assert common.load_json(tmp_path / "press" / "2026-12.json", []) == rows
 
 
+def test_failed_source_gets_a_second_try_at_the_end(tmp_path, monkeypatch):
+    order = []
+
+    def flaky(*args, **kwargs):
+        order.append("press")
+        if order.count("press") == 1:
+            raise common.SourceError("접속 실패")
+        return {"count": 3}
+
+    monkeypatch.setenv("DATA_GO_KR_KEY", KEY)
+    monkeypatch.setattr(build, "update_press", flaky)
+    monkeypatch.setattr(build, "update_services", lambda *a: order.append("services") or {"count": 5})
+    done = build.build(tmp_path, only={"press", "services"}, session=object())["sources"]
+    assert order == ["press", "services", "press"]
+    assert done["press"]["ok"] and done["press"]["count"] == 3 and "error" not in done["press"]
+
+
 def test_build_backfills_and_splits_by_month(tmp_path, monkeypatch):
     monkeypatch.setattr(build, "kst_today", lambda: date(2026, 12, 29))
     asked = []

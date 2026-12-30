@@ -70,7 +70,7 @@ def get(session: requests.Session, url: str, *, params=None, attempts: int = 7, 
     last: Exception | None = None
     for i in range(attempts):
         try:
-            resp = session.get(url, params=params, timeout=timeout)
+            resp = session.get(url, params=params, timeout=(15, timeout))  # 연결은 15초까지만 기다린다
             if resp.status_code < 500 and resp.status_code != 429:
                 return resp
             last = RuntimeError(f"HTTP {resp.status_code}")
