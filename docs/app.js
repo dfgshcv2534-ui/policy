@@ -5,11 +5,17 @@ const num = n => Number(n || 0).toLocaleString('ko-KR');
 const norm = s => String(s ?? '').toLowerCase().replace(/[\s·‧ㆍ・]+/g, '');
 const safeUrl = u => (/^https?:\/\//.test(u || '') ? u : '');
 const PAGE = 40, SHARDS = 64, COPY_MAX = 500;
-const TITLES = { index: '정책 저장소', press: '정책 발표', services: '혜택·지원 제도', agenda: '국정과제', saved: '보관함' };
+const TITLES = { index: '어떤 정책을 찾으세요?', press: '정책 발표', services: '혜택·지원 제도', agenda: '국정과제', saved: '보관함' };
 const NAME = { press: '발표', services: '혜택', agenda: '국정과제' };
 const PREFIX = { press: 'p', services: 's', agenda: 't' };
 
 const MAJOR = { plan: '대책·계획', law: '법령 개정' };
+const FACE = { press: 'news', services: 'gift', agenda: 'flag' };  // 분야를 모를 때 쓰는 아이콘
+const SHORT = { housing: '주거', jobs: '일자리', welfare: '복지', health: '의료', education: '교육', economy: '경제·세금', business: '기업', tech: '과학·IT', climate: '환경', agri: '농수산', safety: '안전', culture: '문화', security: '외교·안보', admin: '행정' };
+const SAMPLES = ['청년 월세', '전세사기', '육아휴직', '장학금', '소상공인', '난임'];
+const WHO = ['청년', '임신·출산', '영유아·아동', '청소년·학생', '어르신', '장애인', '저소득', '한부모·조손', '다자녀', '1인가구', '무주택', '구직자', '근로자', '소상공인·기업', '농어업인', '국가유공자', '다문화·북한이탈', '환자', '전입', '법인·단체'];
+const LAYERS = ['services', 'press', 'agenda'];
+const WIDE = matchMedia('(min-width:1000px)');  // 옆 칸이 보이는 폭(style.css와 같은 값)
 
 const state = { view: 'index', q: '', topic: '', org: '', major: '', group: '', sido: '', sgg: '', nation: true, who: '', kind: '', sort: 'views', shown: PAGE };
 const db = { meta: null, agenda: null, press: [], services: null };
@@ -84,10 +90,11 @@ async function start(kept) {
   route();
   try { db.meta = await load('meta.json'); } catch {
     failed.meta = true;
-    $('main').innerHTML = '<p class="empty"><b>자료를 불러오지 못했어요.</b> 인터넷 연결을 확인하고 새로 고쳐 주세요.</p>';
+    $('main').innerHTML = blank('empty', '자료를 불러오지 못했어요.', '인터넷 연결을 확인하고 새로 고쳐 주세요.');
     return;
   }
   topicLabel = Object.fromEntries(db.meta.topics.map(t => [t.key, t.label]));
+  if (!Object.hasOwn(topicLabel, state.topic)) state.topic = '';
   months.all = db.meta.sources.press?.months || [];
   render();
   guard('agenda', load('agenda.json').then(d => { db.agenda = d; d.tasks.forEach(prep.agenda); }));
@@ -145,85 +152,111 @@ const get = {
 const filtering = () => Boolean(state.q.trim() || state.topic);
 
 /* ---------- 그리기 ---------- */
+const ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;  // 글자색을 따르는 아이콘
+const pic = (n, size) => `<img src="icons/${n}.svg" alt="" width="${size}" height="${size}">`;  // 색 아이콘
+const face = (r, layer, size = 20) => pic(topicLabel[r.topic?.[0]] ? r.topic[0] : FACE[layer], size);
 const topics = r => (r.topic || []).map(t => topicLabel[t]).filter(Boolean).join(', ');
 const views = n => (n >= 10000 ? `조회 ${num(Math.round(n / 1000) / 10)}만` : `조회 ${num(n)}`);
 const row = {
-  press: (r, withDate) => `<a class="row" href="#p-${esc(r.id)}"><strong>${esc(r.title)}</strong>${r.sum ? `<span class="sum">${esc(r.sum)}</span>` : ''}
-    <span class="meta">${r.major ? `<b class="major">${MAJOR[r.major] || MAJOR.plan}</b> · ` : ''}<em>${esc(r.org)}${r.with?.length ? ` 외 ${r.with.length}곳` : ''}</em> · ${withDate ? day(r.date) + ' · ' : ''}${esc(topics(r))}</span></a>`,
-  services: r => `<a class="row" href="#s-${esc(r.id)}"><strong>${esc(r.name)}</strong>${r.sum ? `<span class="sum">${esc(r.sum)}</span>` : ''}
-    <span class="meta"><em>${esc(r.org)}</em>${r.kind?.length ? ' · ' + esc(r.kind.join(', ')) : ''}${r.due ? ' · ' + esc(r.due) : ''}${r.views ? ' · ' + views(r.views) : ''}</span></a>`,
-  agenda: r => `<a class="row task" href="#t-${esc(r.id)}"><span class="no">${esc(r.no ?? r.id)}</span><span><strong>${esc(r.title)}</strong><span class="meta">${esc([].concat(r.org).join(', '))}</span></span></a>`,
+  press: (r, withDate) => `<a class="row" href="#p-${esc(r.id)}"><span class="by">${face(r, 'press')}${r.major ? `<b class="tag ${r.major === 'law' ? 'law' : ''}">${MAJOR[r.major] || MAJOR.plan}</b>` : ''}<em>${esc(r.org)}${r.with?.length ? ` 외 ${r.with.length}곳` : ''}</em>${withDate ? `<span class="keep">${day(r.date)}</span>` : ''}<span>${esc(topics(r))}</span></span>
+    <strong>${esc(r.title)}</strong>${r.sum ? `<span class="sum">${esc(r.sum)}</span>` : ''}</a>`,
+  services: r => `<a class="row" href="#s-${esc(r.id)}"><span class="by">${face(r, 'services')}<em>${esc(r.org)}</em>${r.views ? `<span class="keep">${views(r.views)}</span>` : ''}</span>
+    <strong>${esc(r.name)}</strong>${r.sum ? `<span class="sum">${esc(r.sum)}</span>` : ''}<span class="tags">${[...(r.kind || []), r.due].filter(Boolean).map(x => `<i>${esc(x)}</i>`).join('')}</span></a>`,
+  agenda: r => `<a class="row task" href="#t-${esc(r.id)}"><b class="no">${esc(r.no ?? r.id)}</b><span><strong>${esc(r.title)}</strong><span class="org">${esc([].concat(r.org).join(', '))}</span></span></a>`,
+  top: (r, i) => `<a class="row task rank" href="#s-${esc(r.id)}"><b class="no">${i + 1}</b><span><strong>${esc(r.name)}</strong><span class="org">${esc(r.org)} · ${views(r.views)}</span></span></a>`,
 };
 const WEEK = '일월화수목금토';
 const parts = iso => iso.split('-').map(Number);
 function day(iso) { const [y, m, d] = parts(iso); return y === new Date().getFullYear() ? `${m}월 ${d}일` : `${y}년 ${m}월 ${d}일`; }
 function weekday(iso) { const [y, m, d] = parts(iso); return WEEK[new Date(y, m - 1, d).getDay()] + '요일'; }
-const more = (total, shown) => (total > shown ? `<button class="more" data-act="more">${num(Math.min(PAGE, total - shown))}건 더 보기 (남은 ${num(total - shown)}건)</button>` : '');
-const none = () => `<p class="empty"><b>${state.q.trim() ? `‘${esc(state.q.trim())}’에 맞는 정책이 없어요.` : '조건에 맞는 정책이 없어요.'}</b> <button class="link" data-act="reset">조건 지우기</button></p>`;
-const wait = layer => (failed[layer] ? `<p class="empty"><b>${NAME[layer]} 자료를 불러오지 못했어요.</b> 잠시 뒤 새로 고쳐 주세요.</p>` : `<p class="wait">${NAME[layer]} 자료를 불러오는 중이에요.</p>`);
+const isToday = iso => { const [y, m, d] = parts(iso), t = new Date(); return y === t.getFullYear() && m === t.getMonth() + 1 && d === t.getDate(); };
+const more = (total, shown) => (total > shown ? `<button class="more" data-act="more">${num(Math.min(PAGE, total - shown))}건 더 보기 <span>남은 ${num(total - shown)}건</span></button>` : '');
+const box = rows => `<div class="box">${rows}</div>`;
+const blank = (icon, title, text = '', button = '') => `<div class="empty">${pic(icon, 72)}<b>${title}</b>${text ? `<p>${text}</p>` : ''}${button}</div>`;
+const none = (text = '낱말을 줄이거나 조건을 지워 보세요.', button = '<button class="pill" data-act="reset">조건 지우기</button>') => blank('empty', state.q.trim() ? `‘${esc(state.q.trim())}’에 맞는 정책이 없어요.` : '조건에 맞는 정책이 없어요.', text, button);
+const bones = (n, label) => `<div class="wait" role="status"><span class="sr">${label}</span>${'<i></i>'.repeat(n)}</div>`;
+const wait = layer => (failed[layer] ? blank('empty', `${NAME[layer]} 자료를 불러오지 못했어요.`, '잠시 뒤 새로 고쳐 주세요.') : bones(4, `${NAME[layer]} 자료를 불러오는 중이에요.`));
 const ready = { press: () => months.loaded.size > 0, services: () => db.services !== null, agenda: () => db.agenda !== null };
 
+// 홈에서는 가장 최근 발표를, 찾는 중에는 세 가지가 몇 건씩인지를 검색창 가까이에 둔다
 function board() {
-  const c = db.meta.counts, keys = db.meta.topics, cols = ['agenda', 'press', 'services'];
-  const max = Object.fromEntries(cols.map(k => [k, Math.max(1, ...keys.map(t => c[t.key]?.[k] || 0))]));
-  const half = Math.ceil(keys.length / 2);
-  const table = list => `<table><thead><tr><th scope="col">분야</th><th scope="col">국정과제</th><th scope="col">한 달 발표</th><th scope="col">혜택</th></tr></thead><tbody>${list.map(t => `
-    <tr><th scope="row"><button data-topic="${t.key}">${esc(t.label)}</button></th>${cols.map(k => { const n = c[t.key]?.[k] || 0; return `<td><button data-topic="${t.key}" data-go="${k}" ${n ? '' : 'disabled'} aria-label="${esc(t.label)} ${NAME[k]} ${n}건">${num(n)}<i style="width:${n ? Math.max(3, n / max[k] * 100) : 0}%"></i></button></td>`; }).join('')}</tr>`).join('')}</tbody></table>`;
-  return `<div class="board">${table(keys.slice(0, half))}${table(keys.slice(half))}</div>`;
+  if (state.view !== 'index') return '';
+  if (filtering()) return `<div class="stats">${LAYERS.map(k => { const n = ready[k]() ? get[k]().length : -1; return `<button data-go="${k}" ${n ? '' : 'disabled'}><span>${NAME[k]}${ic('right')}</span><b>${n < 0 ? '…' : num(n)}</b></button>`; }).join('')}</div>`;
+  const d = db.press[0]?.date;
+  if (!d) return failed.press ? '' : '<div class="today wait"><i></i></div>';
+  const list = db.press.filter(r => r.date === d), n = k => list.filter(r => r.major === k).length, kinds = [n('plan') && `대책·계획 ${n('plan')}건`, n('law') && `법령 개정 ${n('law')}건`].filter(Boolean);
+  return `<button class="today" data-go="press">${pic('news', 48)}<span class="when">${isToday(d) ? '오늘, ' : ''}${day(d)} ${weekday(d)}</span><strong>부처 발표 <b>${num(list.length)}건</b></strong><span class="kinds">${kinds.length ? kinds.join(', ') : '새 대책·법령은 없어요'}</span>${ic('right')}</button>`;
 }
 
 function options(list, value, first) {
-  return `<option value="">${first}</option>` + list.map(([v, n]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(v)}${n ? ` ${num(n)}` : ''}</option>`).join('');
+  return `<option value="">${first}</option>` + list.map(([v, n]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(v)}${n && v !== value ? ` <span>${num(n)}</span>` : ''}</option>`).join('');
 }
 function tally(rows, pick) {
   const m = new Map();
   for (const r of rows) for (const v of [].concat(pick(r) ?? [])) if (v) m.set(v, (m.get(v) || 0) + 1);
   return [...m].sort((a, b) => b[1] - a[1]);
 }
+// 대상은 건수가 아니라 사람이 찾기 쉬운 순서(WHO)로 늘어놓는다
+const byWho = rows => { const at = w => (WHO.includes(w) ? WHO.indexOf(w) : WHO.length); return tally(rows, r => r.who).sort((a, b) => at(a[0]) - at(b[0])); };
 const SIDO = ['서울', '경기', '인천', '부산', '대구', '전남광주', '대전', '울산', '세종', '강원', '충북', '충남', '전북', '경북', '경남', '제주'];
+const sel = (id, label, body, on) => `<span class="pick${on ? ' on' : ''}"><select id="${id}" aria-label="${label}">${body}</select>${ic('down')}</span>`;
+const pick = (list, value) => list.map(([k, t]) => `<option value="${k}" ${k === value ? 'selected' : ''}>${t}</option>`).join('');
 function filters() {
-  const sel = (id, label, body, on) => `<select id="${id}" aria-label="${label}" class="${on ? 'on' : ''}">${body}</select>`;
-  const topic = sel('fTopic', '분야', `<option value="">모든 분야</option>` + db.meta.topics.map(t => `<option value="${t.key}" ${t.key === state.topic ? 'selected' : ''}>${esc(t.label)}</option>`).join(''), state.topic);
   const v = state.view;
-  if (v === 'index') return filtering() ? topic : '';
-  const pick = (list, value) => list.map(([k, t]) => `<option value="${k}" ${k === value ? 'selected' : ''}>${t}</option>`).join('');
-  if (v === 'press') return topic + sel('fOrg', '부처', options(tally(pressPool(), r => [r.org, ...(r.with || [])]), state.org, '모든 부처'), state.org)
+  if (v === 'index' && state.topic && !state.q.trim()) return '';  // 분야 이름은 제목에 있다
+  if (v === 'index' && !filtering()) return SAMPLES.map(q => `<button class="pill" data-q="${q}">${q}</button>`).join('');
+  const undo = ['topic', 'org', 'major', 'group', 'sido', 'who', 'kind'].some(k => state[k]) ? `<button class="pill undo" data-act="reset" aria-label="조건 모두 지우기">${ic('undo')}</button>` : '';
+  const topic = sel('fTopic', '분야', `<option value="">모든 분야</option>` + db.meta.topics.map(t => `<option value="${t.key}" ${t.key === state.topic ? 'selected' : ''}>${esc(t.label)}</option>`).join(''), state.topic);
+  if (v === 'press') return undo + topic + sel('fOrg', '부처', options(tally(pressPool(), r => [r.org, ...(r.with || [])]), state.org, '모든 부처'), state.org)
     + sel('fMajor', '종류', pick([['', '모든 발표'], ['all', '대책·법령만'], ['plan', '대책·계획만'], ['law', '법령 개정만']], state.major), state.major);
   if (v === 'services') {
     const rows = db.services || [];
     const sgg = state.sido && state.sido !== '전국' ? tally(rows.filter(r => r.sido === state.sido), r => r.sgg).sort((a, b) => a[0].localeCompare(b[0], 'ko')) : [];
-    return topic
-      + sel('fSido', '지역', `<option value="">모든 지역</option><option value="전국" ${state.sido === '전국' ? 'selected' : ''}>전국 공통만</option>` + SIDO.map(s => `<option ${s === state.sido ? 'selected' : ''}>${s}</option>`).join(''), state.sido)
+    return undo + sel('fSido', '지역', `<option value="">모든 지역</option><option value="전국" ${state.sido === '전국' ? 'selected' : ''}>전국 공통만</option>` + SIDO.map(s => `<option ${s === state.sido ? 'selected' : ''}>${s}</option>`).join(''), state.sido)
       + (sgg.length ? sel('fSgg', '시·군·구', options(sgg, state.sgg, `${state.sido} 전체`), state.sgg) : '')
-      + (state.sido && state.sido !== '전국' ? `<label><input type="checkbox" id="fNation" ${state.nation ? 'checked' : ''}>전국 공통 포함</label>` : '')
-      + sel('fWho', '대상', options(tally(rows, r => r.who), state.who, '모든 대상'), state.who)
-      + sel('fKind', '지원 형태', options(tally(rows, r => r.kind), state.kind, '모든 지원 형태'), state.kind)
-      + sel('fSort', '정렬', pick([['views', '조회 많은 순'], ['reg', '새로 등록된 순']], state.sort), false);
+      + (state.sido && state.sido !== '전국' ? `<label class="pill"><input type="checkbox" id="fNation" ${state.nation ? 'checked' : ''}>전국 공통 포함</label>` : '')
+      + sel('fWho', '대상', options(byWho(rows), state.who, '모든 대상'), state.who) + topic
+      + sel('fKind', '지원 형태', options(tally(rows, r => r.kind), state.kind, '모든 지원 형태'), state.kind);
   }
-  if (v === 'agenda') return (state.group ? '' : topic) + sel('fGroup', '대상', options((db.agenda?.groups || []).map(g => [g.name, g.cards.length]), state.group, '대상별로 보기'), state.group);
-  return topic;
+  if (v === 'agenda') return undo + (state.group ? '' : topic) + sel('fGroup', '대상', options((db.agenda?.groups || []).map(g => [g.name, g.cards.length]), state.group, '대상별로 보기'), state.group);
+  return undo + topic;
 }
+// 넓은 화면의 옆 칸. 지금 조건에서 분야마다 몇 건인지 보여주고, 누르면 그 분야만 남긴다
+function side() {
+  const v = state.view, on = state.topic;
+  if (!WIDE.matches || (v === 'agenda' && state.group)) return '';
+  const rows = () => (v === 'index' ? LAYERS.flatMap(k => (ready[k]() ? get[k]() : [])) : v === 'saved' ? get.saved().map(x => x.row) : get[v]());
+  const now = rows().length;
+  state.topic = ''; const all = rows(), n = new Map(tally(all, r => r.topic)); state.topic = on;
+  if (on) n.set(on, now);
+  const item = (key, icon, label, count) => `<button data-only="${key}" aria-pressed="${key === on}" ${count || key === on ? '' : 'disabled'}>${icon}<span>${label}</span><b>${num(count)}</b></button>`;
+  return `<aside class="side"><h2>분야</h2><div class="box">${v === 'index' && !state.q.trim() ? '' : item('', pic('all', 24), '모든 분야', all.length)}${db.meta.topics.map(t => item(t.key, pic(t.key, 24), esc(t.label), n.get(t.key) || 0)).join('')}</div></aside>`;
+}
+const cols = (list, aside) => `<div class="cols"><div>${list}</div>${aside}</div>`;
 
 const body = {
   index() {
     if (filtering()) {
       const name = [state.q.trim() && `‘${esc(state.q.trim())}’`, state.topic && esc(topicLabel[state.topic])].filter(Boolean).join(' · ');
-      const blocks = ['agenda', 'press', 'services'].map(k => {
+      if (LAYERS.every(k => ready[k]() && !get[k]().length) && months.all.length > months.loaded.size) return cols(none(`발표는 ${since()} 찾아봤어요.`, '<button class="pill" data-go="press" data-deep="1">지난 발표까지 모두 찾기</button>'), side());
+      const blocks = LAYERS.map(k => {
         if (!ready[k]()) return wait(k);
         const rows = k === 'press' ? rank(get[k]()) : get[k](), past = k === 'press' && months.all.length > months.loaded.size;
         if (!rows.length && !past) return '';
-        return `<section class="part"><div class="head"><h2>${NAME[k]} ${num(rows.length)}건</h2>${past ? `<p>${since()}</p>` : k === 'services' && state.sido ? `<p>${esc(place())}</p>` : ''}</div>${rows.slice(0, 5).map(r => row[k](r, true)).join('')}${rows.length > 5 ? `<button class="more" data-go="${k}">${NAME[k]} ${num(rows.length)}건 모두 보기</button>` : ''}${past && rows.length <= 5 ? '<button class="more" data-go="press" data-deep="1">지난 발표까지 모두 찾기</button>' : ''}</section>`;
+        const note = past ? since() : k === 'services' && state.sido ? esc(place()) : '';
+        return `<section class="part"><div class="head"><h2>${NAME[k]} <b>${num(rows.length)}건</b></h2>${note ? `<p>${note}</p>` : ''}</div>${box(rows.slice(0, 5).map(r => row[k](r, true)).join('') + (rows.length > 5 ? `<button class="more" data-go="${k}">${NAME[k]} 모두 보기${ic('right')}</button>` : '') + (past && rows.length <= 5 ? `<button class="more" data-go="press" data-deep="1">지난 발표까지 모두 찾기${ic('right')}</button>` : ''))}</section>`;
       }).join('');
-      return blocks ? `<p class="sr">${name} 검색 결과</p>${blocks}` : none();
+      return cols(blocks ? `<p class="sr">${name} 검색 결과</p>${blocks}` : none(), side());
     }
-    const major = (months.major || []).slice(0, 8), top = (db.services || []).slice().sort((a, b) => b.views - a.views).slice(0, 8);
-    const who = tally(db.services || [], r => r.who);
-    return `<section class="part"><div class="head"><h2>새로 나온 대책·법령</h2><button class="link" data-go="press" data-major="all">모두 보기</button></div>
-        ${months.major ? major.map(r => row.press(r, true)).join('') || none() : wait('press')}</section>
-      ${who.length ? `<section class="part"><div class="head"><h2>대상으로 혜택 찾기</h2></div>
-        <div class="who">${who.map(([w, n]) => `<button data-go="services" data-who="${esc(w)}"><span>${esc(w)}</span><b>${num(n)}</b></button>`).join('')}</div></section>` : ''}
-      ${db.meta.sources.services?.count ? `<section class="part"><div class="head"><h2>많이 찾는 혜택</h2><button class="link" data-go="services">모두 보기</button></div>
-        ${db.services ? `<div class="two">${top.map(r => row.services(r)).join('')}</div>` : wait('services')}</section>` : ''}`;
+    const c = db.meta.counts, has = db.meta.sources.services?.count, few = WIDE.matches ? 8 : 5, major = (months.major || []).slice(0, few), top = (db.services || []).slice().sort((a, b) => b.views - a.views).slice(0, few);
+    const who = byWho(db.services || []);
+    const tile = (attr, icon, name, sub) => `<button class="tile" ${attr}>${pic(icon, 40)}<b>${name}</b><span>${sub}</span></button>`;
+    const agenda = `<section class="part"><button class="today flat" data-go="agenda">${pic('flag', 48)}<strong>국정과제 ${num(db.agenda?.tasks.length || 123)}개</strong><span class="kinds">국정목표와 추진전략별로 모아 봐요</span>${ic('right')}</button></section>`;
+    const part = (icon, title, inner) => `<section class="part"><h2>${pic(icon, 26)}${title}</h2>${inner}</section>`;
+    return cols(`<section class="part"><h2 class="sr">분야별로 찾기</h2><div class="tiles">${db.meta.topics.map(t => tile(`data-topic="${t.key}"`, t.key, SHORT[t.key] || esc(t.label), has ? `혜택 ${num(c[t.key]?.services)}` : `발표 ${num(c[t.key]?.press)}`)).join('')}${has ? tile('data-act="near"', 'place', '내 지역', '지역별 혜택') : ''}</div></section>
+      ${part('plan', '새로 나온 대책·법령', `<div class="box brief">${months.major ? major.map(r => row.press(r, true)).join('') || none() : wait('press')}<button class="more" data-go="press" data-major="all">대책·법령 더 보기${ic('right')}</button></div>`)}${has ? '' : agenda}`,
+    has ? `<div>${part('people', '대상별 혜택', who.length ? `<div class="box who">${who.map(([w]) => `<button data-go="services" data-who="${esc(w)}">${esc(w)}</button>`).join('')}</div>` : box(wait('services')))}
+      ${part('hot', '많이 찾는 혜택', box(db.services ? top.map(row.top).join('') + `<button class="more" data-go="services">혜택 모두 보기${ic('right')}</button>` : wait('services')))}${agenda}</div>` : '');
   },
   press() {
     if (!ready.press()) return wait('press');
@@ -234,13 +267,13 @@ const body = {
     const done = deep.key === deepKey() && !deep.busy, busy = deep.key === deepKey() && deep.busy;
     const find = busy ? `<button class="more" disabled>${deep.total}달 가운데 ${deep.at + 1}번째 달을 찾는 중이에요.</button>` : '<button class="more" data-act="deep">지난 발표까지 모두 찾기</button>';
     const older = !next || shown.length < rows.length ? '' : narrowed ? (done ? '' : find) : `<button class="more" data-act="older" data-month="${next}">${ym(next)} 발표 더 불러오기</button>`;
-    return listNote(rows.length, '건', next && !(narrowed && done) ? since() : '') + (rows.length ? [...groups].map(([d, list]) => `<section class="day"><h2>${day(d)}<span>${weekday(d)} ${num(count[d])}건</span></h2><div>${list.map(r => row.press(r)).join('')}</div></section>`).join('') + more(rows.length, shown.length) : older ? `<p class="empty"><b>${since()} 나온 발표에는 없어요.</b></p>` : none()) + older;
+    return cols(listNote(rows.length, '건', next && !(narrowed && done) ? since() : '') + (rows.length ? [...groups].map(([d, list]) => `<section class="day"><h2>${isToday(d) ? '오늘, ' : ''}${day(d)} <span>${weekday(d)} · ${num(count[d])}건</span></h2>${box(list.map(r => row.press(r)).join(''))}</section>`).join('') + more(rows.length, shown.length) : older ? blank('empty', `${since()} 나온 발표에는 없어요.`) : none()) + older, side());
   },
   services() {
-    if (!db.meta.sources.services?.count) return `<p class="note"><b>혜택 자료는 아직 연결 전이에요.</b> 공공데이터포털 키를 등록하면 정부24의 혜택·지원 제도가 여기에 들어와요.</p>`;
+    if (!db.meta.sources.services?.count) return blank('gift', '혜택 자료는 아직 연결 전이에요.', '공공데이터포털 키를 등록하면 정부24의 혜택·지원 제도가 여기에 들어와요.');
     if (!ready.services()) return wait('services');
-    const rows = get.services();
-    return listNote(rows.length, '건') + (rows.length ? rows.slice(0, state.shown).map(r => row.services(r)).join('') + more(rows.length, state.shown) : none());
+    const rows = get.services(), sort = sel('fSort', '정렬', pick([['views', '조회 많은 순'], ['reg', '새로 등록된 순']], state.sort), false);
+    return cols(listNote(rows.length, '건', '', sort) + (rows.length ? box(rows.slice(0, state.shown).map(r => row.services(r)).join('')) + more(rows.length, state.shown) : none()), side());
   },
   agenda() {
     if (!ready.agenda()) return wait('agenda');
@@ -249,53 +282,60 @@ const body = {
       return cards.length ? listNote(cards.length, '개', '정부가 대상별로 뽑아 둔 과제') + `<div class="two">${cards.map(c => `<article class="card"><h2>${esc(c.title)}</h2><ul>${c.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p>${esc(c.org.join(', '))}</p></article>`).join('')}</div>` : none();
     }
     const rows = get.agenda(), hit = new Set(rows.map(r => r.id));
-    if (!rows.length) return none();
-    return listNote(rows.length, '개 과제') + db.agenda.goals.map(g => {
+    if (!rows.length) return cols(none(), side());
+    return cols(listNote(rows.length, '개 과제') + db.agenda.goals.map(g => {
       const inside = g.strategies.map(s => ({ ...s, tasks: db.agenda.tasks.filter(t => t.strategy === s.name && t.goal === g.name && hit.has(t.id)) })).filter(s => s.tasks.length);
-      return inside.length ? `<section class="goal"><h2><small>국정목표 ${g.no}</small>${esc(g.name)}</h2><div>${inside.map(s => `<section><h3>${esc(s.name)}</h3>${s.tasks.map(row.agenda).join('')}</section>`).join('')}</div></section>` : '';
-    }).join('');
+      return inside.length ? `<section class="goal"><h2><small>국정목표 ${g.no}</small>${esc(g.name)}</h2>${inside.map(s => `<div class="box"><h3>${esc(s.name)}</h3>${s.tasks.map(row.agenda).join('')}</div>`).join('')}</section>` : '';
+    }).join(''), side());
   },
   saved() {
-    if (!saved.length) return `<p class="empty"><b>아직 보관한 정책이 없어요.</b> 정책을 열고 ‘보관’을 누르면 여기에 모여요. 모은 목록은 표로 복사해 한글이나 엑셀에 붙일 수 있어요.</p>`;
+    if (!saved.length) return blank('saved', '아직 보관한 정책이 없어요.', '정책을 열고 ‘보관’을 누르면 여기에 모여요. 모은 목록은 표로 복사해 한글이나 엑셀에 붙일 수 있어요.', '<a class="pill" href="#services">혜택 둘러보기</a>');
     const rows = get.saved();
     if (!rows.length) return none();
-    return listNote(rows.length, '건') + ['agenda', 'press', 'services'].map(k => {
+    return cols(listNote(rows.length, '건') + LAYERS.map(k => {
       const list = rows.filter(x => x.layer === k);
-      return list.length ? `<section class="part"><div class="head"><h2>${NAME[k]} ${num(list.length)}건</h2></div>${list.map(x => row[k](x.row, true)).join('')}</section>` : '';
-    }).join('');
+      return list.length ? `<section class="part"><div class="head"><h2>${NAME[k]} <b>${num(list.length)}건</b></h2></div>${box(list.map(x => row[k](x.row, true)).join(''))}</section>` : '';
+    }).join(''), side());
   },
 };
-const listNote = (n, unit, note = '') => `<div class="head count"><p role="status"><b>${num(n)}${unit}</b>${note ? ` <span>${esc(note)}</span>` : ''}</p><button class="link" data-act="copy">표로 복사</button></div>`;
+const listNote = (n, unit, note = '', sort = '') => `<div class="head count"><p role="status"><b>${num(n)}${unit}</b>${note ? ` <span>${esc(note)}</span>` : ''}</p><div class="tools">${sort}<button data-act="copy">${ic('copy')}표로 복사</button></div></div>`;
 const place = () => state.sido === '전국' ? '전국 공통만' : [state.sido, state.sgg].filter(Boolean).join(' ') + (state.nation ? ', 전국 공통 포함' : '');
 const ym = m => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월`;
 const since = () => { const m = [...months.loaded].sort()[0]; return m ? ym(m) + '부터' : ''; };
 
+function title() {
+  if (state.view !== 'index') return TITLES[state.view];
+  return state.topic ? pic(state.topic, 36) + esc(topicLabel[state.topic]) : state.q.trim() ? '검색 결과' : TITLES.index;
+}
 function lead() {
   const s = db.meta.sources, v = state.view;
-  if (v === 'index') {
-    const newest = db.press[0]?.date, list = db.press.filter(r => r.date === newest);
-    return newest ? `${day(newest)} 부처 발표 <b>${num(list.length)}건</b>, 그중 대책·법령 <b>${num(list.filter(r => r.major).length)}건</b>이 나왔어요.` : '국정과제, 부처 발표, 혜택·지원 제도를 한곳에서 찾아요.';
-  }
+  if (v === 'index') return filtering() ? '' : '국정과제, 부처 발표, 혜택·지원 제도를 한곳에 모았어요.';
   if (v === 'press') return s.press?.from ? `${day(s.press.from)}부터 ${day(s.press.to)}까지 부처가 낸 보도자료 ${num(s.press.count)}건이에요.` : '';
   if (v === 'services') return s.services?.count ? `중앙정부와 지자체의 혜택 ${num(s.services.count)}건이에요.` : '정부24의 혜택·지원 제도를 모으는 곳이에요.';
-  if (v === 'agenda') return db.agenda ? `${esc(db.agenda.about)} 국정목표 ${db.agenda.goals.length}개, 과제 ${db.agenda.tasks.length}개, 주요내용 ${num(db.agenda.points)}개예요.` : '';
+  if (v === 'agenda') return esc(db.agenda?.about);
   return '이 기기에만 저장돼요.';
 }
 
+// 달라진 곳만 다시 그린다. 자료가 뒤늦게 와도 열어 둔 선택 상자가 닫히지 않는다
+const drawn = {};
+function put(id, html) { if (drawn[id] === html) return; drawn[id] = html; $(id).innerHTML = html; }
 function render() {
   if (!db.meta) return;
-  const v = state.view;
+  const v = state.view, f = filtering(), focus = document.activeElement?.id, left = $('filters').scrollLeft;
+  document.body.dataset.page = v === 'index' ? (f ? 'found' : 'home') : v;
+  document.title = (v !== 'index' ? TITLES[v] + ' | ' : state.topic ? topicLabel[state.topic] + ' | ' : '') + '정책 저장소';
   document.querySelectorAll('.tabs a').forEach(a => (a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  const f = filtering();
-  $('nPress').textContent = f && ready.press() ? num(get.press().length) : '';
-  $('nServices').textContent = f && ready.services() ? num(get.services().length) : '';
-  $('nAgenda').textContent = f && ready.agenda() ? num(get.agenda().length) : '';
-  $('nSaved').textContent = saved.length ? num(saved.length) : '';
-  $('title').textContent = TITLES[v];
-  $('lead').innerHTML = lead();
-  $('filters').innerHTML = filters();
-  $('board').innerHTML = v === 'index' && !f ? board() : '';
-  $('main').innerHTML = body[v]();
+  const badge = n => (n > 999 ? '999+' : n || '');
+  for (const [id, k] of [['nPress', 'press'], ['nServices', 'services'], ['nAgenda', 'agenda']]) put(id, f && ready[k]() ? badge(get[k]().length) : '');
+  put('nSaved', badge(saved.length));
+  put('title', title());
+  put('lead', lead());
+  put('filters', filters());
+  put('board', board());
+  put('main', body[v]());
+  $('filters').scrollLeft = left;
+  if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
+  document.activeElement?.closest?.('#filters .pick')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });  // 방금 고른 상자가 잘리지 않게
   foot();
 }
 function foot() {
@@ -305,14 +345,35 @@ function foot() {
 
 /* ---------- 상세 ---------- */
 const shardOf = id => { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 1000003; return h % SHARDS; };
-const dl = pairs => { const p = pairs.filter(x => x[1]); return p.length ? `<dl class="facts">${p.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''; };
-const block = (h, t) => (t ? `<h3>${h}</h3><div class="text">${esc(t)}</div>` : '');
+const phones = html => html.replace(/(^|[^\d-])((?:0\d{1,2}-\d{3,4}|1\d{3})-\d{4})(?!\d)/g, (_, before, n) => `${before}<a href="tel:${n}">${n}</a>`);
+const dl = pairs => { const p = pairs.filter(x => x[1]); return p.length ? `<dl class="facts">${p.map(([k, v]) => `<dt>${k}</dt><dd>${phones(esc(v))}</dd>`).join('')}</dl>` : ''; };
+// 정부24 글은 줄머리 기호(○ - ㆍ ※ 1. 가.)가 제각각이다. 낱말은 그대로 두고 기호 모양과 들여쓰기만 맞춘다
+const MARKS = [['a', /^(?:[○ㅇ❍◦●◎◯⚪■□▣◆◇▶▷►▸▹‣➤⦁•\ue000-\uf8ff]\s*|[oO]\s+)/], ['b', /^[-–—−⁃‐\u00ad](?:\s+|(?=\D))/], ['c', /^[ㆍ·∙‧․⋅・･▪]\s*/],
+  ['1.', /^\d{1,2}\.(?=\s*[^\d\s])\s*/], ['1)', /^\(?\d{1,2}\)\s*/], ['①', /^[①-⑳]\s*/], ['가.', /^[가나다라마바사아자차카타파하]\.\s*/], ['가)', /^\(?[가나다라마바사아자차카타파하]\)\s*/], ['note', /^[※*＊☞]+\s*/]];
+function lines(text) {
+  const seen = []; let depth = 0, gap = false, inside = false;
+  return String(text).split(/\r?\n/).map(raw => {
+    const l = raw.trim();
+    if (!l) { gap = true; inside = false; return ''; }
+    const [kind, re] = MARKS.find(([, re]) => re.test(l)) || [], mark = re ? re.exec(l)[0] : '', rest = l.slice(mark.length), cls = [gap ? 'gap' : ''];
+    gap = false;
+    if (!rest) return `<p>${esc(l)}</p>`;
+    if (kind === 'note') return `<p class="note gap">${esc(l)}</p>`;
+    if (kind) { if (!seen.includes(kind)) seen.push(kind); depth = Math.min(2, seen.indexOf(kind)); inside = true; cls.push('li', 'd' + depth, /^[a-c]$/.test(kind) ? '' : 'no'); }
+    else if (inside && /^\s/.test(raw)) cls.push('li', 'on', 'd' + depth);  // 앞줄에 이어지는 말
+    else inside = false;
+    return `<p class="${cls.filter(Boolean).join(' ')}">${cls.includes('no') ? `<b>${esc(mark.trim())}</b>` : ''}${esc(kind ? rest : l)}</p>`;
+  }).join('');
+}
+const block = (h, t) => (t?.trim() ? `<h3>${h}</h3><div class="text">${lines(t)}</div>` : '');
+const keepLabel = on => ic(on ? 'saved2' : 'saved') + '보관';
 function sheet(layer, r, inner, url, urlLabel) {
-  $('sheetBody').innerHTML = `<div class="top"><span>${NAME[layer]} · ${esc(topics(r))}</span><button data-act="close" aria-label="닫기">×</button></div>
-    <div class="body"><h2 id="sheetTitle">${esc(r.title || r.name)}</h2>
-    <div class="act">${safeUrl(url) ? `<a class="go" href="${esc(url)}" target="_blank" rel="noopener">${urlLabel}</a>` : ''}
-    <button data-act="save" data-layer="${layer}" data-id="${esc(r.id)}" aria-pressed="${isSaved(layer, r.id)}">${isSaved(layer, r.id) ? '보관함에서 빼기' : '보관'}</button>
-    ${safeUrl(url) ? `<button data-act="link" data-url="${esc(url)}">주소 복사</button>` : ''}</div>${inner}</div>`;
+  const on = isSaved(layer, r.id), link = safeUrl(url);
+  $('sheetBody').innerHTML = `<div class="top"><span>${face(r, layer, 24)}${NAME[layer]} · ${esc(topics(r))}</span><button data-act="close" aria-label="닫기">${ic('x')}</button></div>
+    <div class="body"><h2 id="sheetTitle">${esc(r.title || r.name)}</h2>${inner}</div>
+    <div class="act"><button data-act="save" data-layer="${layer}" data-id="${esc(r.id)}" aria-pressed="${on}">${keepLabel(on)}</button>
+    ${link ? `<button data-act="link" data-url="${esc(link)}" aria-label="원문 주소 복사">${ic('link')}복사</button><a class="go" href="${esc(link)}" target="_blank" rel="noopener">${urlLabel}${ic('out')}</a>` : ''}</div>`;
+  $('sheet').dataset.layer = layer;
   if (!$('sheet').open) $('sheet').showModal();
   $('sheet').scrollTop = 0;
 }
@@ -350,35 +411,43 @@ function ageText(r, d) {
 }
 const open = {
   press(r) {
-    sheet('press', r, (r.sum ? `<p class="say">${esc(r.sum)}</p>` : '') + dl([['발표한 곳', [r.org, ...(r.with || [])].join(', ')], ['발표한 날', `${day(r.date)} ${weekday(r.date)}`], ['종류', MAJOR[r.major]], ['분야', topics(r)]]), pressUrl(r), '정책브리핑에서 원문 보기');
+    sheet('press', r, (r.sum ? `<p class="say">${esc(r.sum)}</p>` : '') + dl([['발표한 곳', [r.org, ...(r.with || [])].join(', ')], ['발표한 날', `${day(r.date)} ${weekday(r.date)}`], ['종류', MAJOR[r.major]], ['분야', topics(r)]]), pressUrl(r), '정책브리핑에서 보기');
   },
   async services(r) {
     const facts = d => dl([['담당', [r.org, d?.dept].filter(Boolean).join(' ')], ['나이', ageText(r, d)], ['지원 형태', (r.kind || []).join(', ')], ['접수', d?.where], ['문의', d?.tel], ['고친 날', d?.upd && day(d.upd)], ['대상 분류', r.who?.length ? `${r.who.join(', ')}. 자동으로 나눈 거라 틀릴 수 있어요.` : '']]);
-    sheet('services', r, `<p class="say">${esc(r.sum)}</p><p class="wait">자세한 내용을 불러오는 중이에요.</p>`, serviceUrl(r), '정부24에서 보기');
+    sheet('services', r, `<p class="say">${esc(r.sum)}</p>${bones(3, '자세한 내용을 불러오는 중이에요.')}`, serviceUrl(r), '정부24에서 보기');
     const mine = location.hash;
     let d = null;
     try { d = (await load(`services/${String(shardOf(r.id)).padStart(2, '0')}.json`)).find(x => x.id === r.id); } catch { /* 아래에서 안내 */ }
     if (location.hash !== mine || !$('sheet').open) return;
-    const apply = safeUrl(d?.apply) ? `<p class="more-link"><a href="${esc(d.apply)}" target="_blank" rel="noopener">온라인으로 신청하는 곳</a></p>` : '';
-    sheet('services', r, `<p class="say">${esc(d?.sum || r.sum)}</p>${facts(d)}` + (d ? block('지원 대상', d.target) + block('선정 기준', d.criteria) + block('지원 내용', d.content) + block('신청 기한', d.due) + block('신청 방법', d.how) + apply + block('낼 서류', d.docs)
-      : '<p class="empty"><b>자세한 내용을 불러오지 못했어요.</b> 정부24에서 확인해 주세요.</p>'), serviceUrl(r, d), '정부24에서 보기');
+    const apply = safeUrl(d?.apply) ? `<a class="apply" href="${esc(d.apply)}" target="_blank" rel="noopener">온라인으로 신청하기${ic('out')}</a>` : '';
+    sheet('services', r, `<p class="say">${esc(d?.sum || r.sum)}</p>${facts(d)}` + (d ? block('지원 대상', d.target) + block('선정 기준', d.criteria) + block('지원 내용', d.content) + block('신청 기한', d.due) + block('신청 방법', d.how?.split('||').join(', ')) + apply + block('낼 서류', d.docs)
+      : blank('empty', '자세한 내용을 불러오지 못했어요.', '정부24에서 확인해 주세요.')), serviceUrl(r, d), '정부24에서 보기');
   },
   async agenda(r) {
     const facts = dl([['번호', `${r.no ?? r.id}번`], ['국정목표', r.goal], ['추진전략', r.strategy], ['주관', [].concat(r.org).join(', ')]]);
-    const show = (inner, url) => sheet('agenda', r, facts + inner, url || r.url || db.agenda?.url, '과제 원문(PDF) 보기');
-    show('<p class="wait">자세한 내용을 불러오는 중이에요.</p>');
+    const show = (inner, url) => sheet('agenda', r, facts + inner, url || r.url || db.agenda?.url, '원문(PDF) 보기');
+    show(bones(3, '자세한 내용을 불러오는 중이에요.'));
     const mine = location.hash;
     let d = null;
     try { d = (await load('agenda-detail.json')).find(x => x.id === r.id); } catch { /* 아래에서 안내 */ }
     if (location.hash !== mine || !$('sheet').open) return;
-    const near = (layer, rows, title) => { const f = r.heads ? nearest(r, rows) : []; return f.length ? `<h3>${title}</h3>${f.map(x => row[layer](x, true)).join('')}` : ''; };
-    const points = d?.points.map(p => `<li><b>${esc(p.h)}</b> ${esc(p.t)}${p.s.length ? `<ul>${p.s.map(x => `<li>${esc(x.replace(/^-\s*/, ''))}</li>`).join('')}</ul>` : ''}</li>`).join('');
-    show((d ? list('과제 목표', d.aim) + `<h3>주요 내용</h3><ul class="points">${points}</ul>` + list('기대 효과', d.effect) : '<p class="empty"><b>자세한 내용을 불러오지 못했어요.</b> 원문에서 확인해 주세요.</p>')
+    const near = (layer, rows, title) => { const f = r.heads ? nearest(r, rows) : []; return f.length ? `<h3>${title}</h3><div class="brief near">${f.map(x => row[layer](x, true)).join('')}</div>` : ''; };
+    const points = d?.points.map(p => `<li><b>${esc(p.h)}</b> ${esc(p.t)}${p.s.length ? `<ul>${p.s.map(x => x.replace(/^-\s*/, '')).map(x => `<li class="${/^[*※]/.test(x) ? 'note2' : ''}">${esc(x)}</li>`).join('')}</ul>` : ''}</li>`).join('');
+    show((d ? list('과제 목표', d.aim) + `<h3>주요 내용</h3><ul class="points">${points}</ul>` + list('기대 효과', d.effect) : blank('empty', '자세한 내용을 불러오지 못했어요.', '원문에서 확인해 주세요.'))
       + near('press', known(), '비슷한 낱말이 나온 발표') + near('services', db.services || [], '비슷한 낱말이 나온 혜택'));
   },
 };
 
 /* ---------- 주소(#) ---------- */
+// 홈에서 찾던 검색어와 분야는 주소에 적어 둔다(#index?q=월세&t=housing). 뒤로 가기가 통하고 주소를 그대로 나눌 수 있다
+function hashOf(v) {
+  const p = new URLSearchParams();
+  if (v === 'index' && state.q.trim()) p.set('q', state.q.trim());
+  if (v === 'index' && state.topic) p.set('t', state.topic);
+  const s = String(p);
+  return v + (s ? '?' + s : '');
+}
 function route() {
   const h = location.hash.slice(1), m = /^([pst])-([\w-]+)$/.exec(h);
   if (m) {
@@ -389,9 +458,14 @@ function route() {
     return;
   }
   if ($('sheet').open) $('sheet').close();
-  const v = TITLES[h] ? h : 'index';
-  if (v !== state.view) { state.view = v; state.shown = PAGE; scrollTo(0, 0); }
-  if (v === 'index') Object.assign(state, { org: '', major: '', group: '', who: '', kind: '' });  // 색인에는 이 조건을 보여줄 칸이 없다
+  const [name, query] = h.split('?'), v = Object.hasOwn(TITLES, name) ? name : 'index', p = new URLSearchParams(v === 'index' ? query : ''), was = hashOf(state.view);
+  if (v === 'index') {
+    Object.assign(state, { q: p.get('q') || '', topic: p.get('t') || '', org: '', major: '', group: '', who: '', kind: '' });  // 홈에는 뒤의 다섯 조건을 보여줄 칸이 없다
+    if (db.meta && !Object.hasOwn(topicLabel, state.topic)) state.topic = '';
+    if ($('q').value.trim() !== state.q) $('q').value = state.q;
+  }
+  state.view = v;
+  if (hashOf(v) !== was) { state.shown = PAGE; scrollTo(0, 0); }
   render();
 }
 async function openWhenReady(layer, id, h) {
@@ -417,8 +491,13 @@ function toast(t) {
   el.textContent = t; el.hidden = false;
   clearTimeout(timer); timer = setTimeout(() => { el.hidden = true; }, 3200);
 }
-function set(patch) { Object.assign(state, { shown: PAGE }, patch); render(); }
-function goView(v, patch = {}) { Object.assign(state, { shown: PAGE }, patch); if (location.hash.slice(1) === v) { state.view = v; render(); } else location.hash = v; scrollTo(0, 0); }
+function set(patch) {
+  const typing = state.q.trim() && patch.q?.trim();  // 이어서 치는 동안에는 뒤로 가기 자리를 새로 만들지 않는다
+  Object.assign(state, { shown: PAGE }, patch);
+  if (state.view === 'index' && hashOf('index') !== (location.hash.slice(1) || 'index')) try { history[typing ? 'replaceState' : 'pushState'](null, '', '#' + hashOf('index')); } catch { /* 주소를 못 바꿔도 화면은 그대로 쓴다 */ }
+  render();
+}
+function goView(v, patch = {}) { Object.assign(state, { shown: PAGE }, patch); const h = hashOf(v); if (location.hash.slice(1) === h) { state.view = v; render(); } else location.hash = h; scrollTo(0, 0); }
 
 async function copyTable() {
   const v = state.view, all = x => [].concat(x ?? []).join(', '), cells = {
@@ -449,35 +528,43 @@ const acts = {
   more() { state.shown += PAGE; render(); },
   reset() { $('q').value = ''; Object.assign(state, { q: '', topic: '', org: '', major: '', group: '', sido: '', sgg: '', who: '', kind: '' }); store.set('policy.region', {}); set({}); },
   deep: deepSearch,
-  async older(b) { b.disabled = true; b.textContent = '불러오는 중이에요.'; try { await loadMonth(b.dataset.month); state.shown += PAGE; } catch { toast('불러오지 못했어요. 다시 눌러 주세요.'); } render(); },
+  async older(b) { b.disabled = true; b.textContent = '불러오는 중이에요.'; try { await loadMonth(b.dataset.month); state.shown += PAGE; } catch { delete drawn.main; toast('불러오지 못했어요. 다시 눌러 주세요.'); } render(); },
+  clear() { $('q').value = ''; set({ q: '' }); $('q').focus(); },
+  // 지역을 아직 안 골랐으면 고르는 상자까지 열어 준다
+  near() { addEventListener('hashchange', () => { const s = $('fSido'); s?.focus(); if (!state.sido) try { s.showPicker(); } catch { /* 못 열면 직접 누르면 된다 */ } }, { once: true }); goView('services', { who: '', kind: '' }); },
   copy: copyTable,
   close: closeSheet,
   save(b) {
     const r = find(b.dataset.layer, b.dataset.id); if (!r) return;
     toggleSave(b.dataset.layer, r);
     const on = isSaved(b.dataset.layer, r.id);
-    b.setAttribute('aria-pressed', on); b.textContent = on ? '보관함에서 빼기' : '보관';
+    b.setAttribute('aria-pressed', on); b.innerHTML = keepLabel(on);
     toast(on ? '보관함에 넣었어요.' : '보관함에서 뺐어요.'); render();
   },
   async link(b) { try { await navigator.clipboard.writeText(b.dataset.url); toast('주소를 복사했어요.'); } catch { toast(b.dataset.url); } },
 };
 document.addEventListener('click', e => {
-  const a = e.target.closest('a.row'); if (a) inApp = true;
+  const a = e.target.closest('a');
+  if (a?.matches('.row')) inApp = true;
+  if (a?.matches('.bar a') && a.hash === (location.hash || '#index')) scrollTo({ top: 0, behavior: 'smooth' });  // 지금 보는 탭을 다시 누르면 맨 위로
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.act) return acts[b.dataset.act](b);
+  if (b.dataset.q) { $('q').value = b.dataset.q; return set({ q: b.dataset.q }); }
+  if ('only' in b.dataset) { set({ topic: b.dataset.only }); scrollTo(0, 0); return document.querySelector(`[data-only="${b.dataset.only}"]`)?.focus({ preventScroll: true }); }
   if (b.dataset.topic) { $('q').value = ''; return goView(b.dataset.go || 'index', { topic: b.dataset.topic, q: '', org: '', major: '', group: '', who: '', kind: '' }); }
   if (!b.dataset.go) return;
   goView(b.dataset.go, b.dataset.major ? { major: b.dataset.major } : b.dataset.who ? { who: b.dataset.who, kind: '' } : b.dataset.go === 'agenda' ? { group: '' } : {});
   if (b.dataset.deep) deepSearch();
 });
-$('filters').addEventListener('change', e => {
+document.addEventListener('change', e => {
   const map = { fTopic: 'topic', fOrg: 'org', fSido: 'sido', fSgg: 'sgg', fWho: 'who', fKind: 'kind', fSort: 'sort', fMajor: 'major', fGroup: 'group' }, id = e.target.id;
+  if (!map[id] && id !== 'fNation') return;
   const patch = id === 'fNation' ? { nation: e.target.checked } : { [map[id]]: e.target.value };
   if (id === 'fSido') patch.sgg = '';
   set(patch);
   if (/fSido|fSgg|fNation/.test(id)) store.set('policy.region', { sido: state.sido, sgg: state.sgg, nation: state.nation });
-  $(id)?.focus();
 });
+WIDE.addEventListener('change', render);
 let typing;
 $('q').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => set({ q: $('q').value }), 160); });
 $('searchForm').addEventListener('submit', e => { e.preventDefault(); clearTimeout(typing); set({ q: $('q').value }); $('q').blur(); });

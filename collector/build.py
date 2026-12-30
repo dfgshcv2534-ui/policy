@@ -20,7 +20,7 @@ DATA = Path(__file__).resolve().parent.parent / "docs" / "data"
 PRESS_START = date(2025, 6, 4)  # 이재명 정부 출범일. 여기까지 거슬러 올라가며 채운다
 FIRST_DAYS = 30                 # 처음 실행할 때 받는 기간
 OVERLAP_DAYS = 4                # 늦게 올라오거나 고친 글을 잡으려고 매번 다시 읽는 기간
-RECENT_DAYS = 30                # 색인 화면의 '최근 발표'
+RECENT_DAYS = 30                # meta.json에 적는 분야별 '최근 발표' 수
 
 
 # ---------------------------------------------------------------- 보도자료
