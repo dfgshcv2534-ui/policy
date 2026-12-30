@@ -5,19 +5,19 @@
   --blue:light-dark(#1b64da,#7ab4ff); --tint:light-dark(#e8f3ff,#1d3352); --go:light-dark(#1b64da,#2a6fe0);
   --law:light-dark(#9a4a00,#ffbe85); --lawtint:light-dark(#fff1e0,#41301f);
   --on:light-dark(#e4e8ec,#2f323a); --shade:light-dark(rgb(15 25 40/.05),transparent); --toast:light-dark(#2a3038,#f2f4f6); --toastink:light-dark(#fff,#191f28); --gohover:light-dark(#1957c2,#3d7ee8);
-  --lift:0 1px 2px var(--shade);
+  --thumb:light-dark(#858c96,#767d89); --lift:0 1px 2px var(--shade);
   --sans:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
   --gut:max(16px,env(safe-area-inset-left,0px)); --wide:720px; --side:288px; --tab:calc(60px + env(safe-area-inset-bottom,0px));
 }
 /* light-dark()를 모르는 예전 브라우저에서는 밝은 화면만 쓴다 */
 @supports not (color:light-dark(#000,#fff)){:root{
   color-scheme:light; --bg:#f2f4f6; --card:#fff; --fill:#f2f4f6; --hover:#f8f9fb; --ink:#191f28; --text:#333d4b; --sub:#5c6775; --line:#eceef1; --blue:#1b64da; --tint:#e8f3ff; --go:#1b64da;
-  --law:#9a4a00; --lawtint:#fff1e0; --on:#e4e8ec; --shade:rgb(15 25 40/.05); --toast:#2a3038; --toastink:#fff; --gohover:#1957c2;
+  --law:#9a4a00; --lawtint:#fff1e0; --on:#e4e8ec; --shade:rgb(15 25 40/.05); --toast:#2a3038; --toastink:#fff; --gohover:#1957c2; --thumb:#858c96;
 }}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html{background:var(--bg);-webkit-text-size-adjust:100%;overflow-y:scroll}
+html{background:var(--bg);-webkit-text-size-adjust:100%;overflow-y:scroll;scrollbar-color:var(--thumb) transparent}
 body{margin:0;color:var(--ink);font:16px/1.55 var(--sans);letter-spacing:-.01em;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}
 h1,h2,h3,p,ul,ol,dl,dd{margin:0;padding:0}
 ul,ol{list-style:none}
@@ -176,10 +176,11 @@ main h2 b{font-weight:700;color:var(--blue)}
 .body .wait i{height:72px;background:var(--fill)}
 
 /* 상세 */
-dialog{width:100%;max-width:none;height:94dvh;max-height:94dvh;margin:auto 0 0;padding:0;border:0;border-radius:24px 24px 0 0;background:var(--card);color:var(--ink);overscroll-behavior:contain}
+dialog{width:100%;max-width:none;height:94dvh;max-height:94dvh;margin:auto 0 0;padding:0;border:0;border-radius:24px 24px 0 0;background:var(--card);color:var(--ink);overflow:hidden}
+dialog[open]{display:flex;flex-direction:column}
 dialog[data-layer=press]{height:fit-content}
 dialog::backdrop{background:rgb(0 0 0/.45)}
-#sheetBody{display:flex;flex-direction:column;min-height:100%}
+#sheetBody{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .top{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 12px 8px 20px;background:var(--card);font-size:14px;font-weight:600;color:var(--sub)}
 .top span{display:flex;align-items:center;gap:7px}
 .top button{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%}

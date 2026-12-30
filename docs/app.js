@@ -378,7 +378,7 @@ function sheet(layer, r, inner, url, urlLabel) {
     ${link ? `<button data-act="link" data-url="${esc(link)}" aria-label="원문 주소 복사">${ic('link')}복사</button><a class="go" href="${esc(link)}" target="_blank" rel="noopener">${urlLabel}${ic('out')}</a>` : ''}</div>`;
   $('sheet').dataset.layer = layer;
   if (!$('sheet').open) $('sheet').showModal();
-  $('sheet').scrollTop = 0;
+  $('sheetBody').scrollTop = 0;
 }
 const find = (layer, id) => (layer === 'press' ? [...db.press, ...(months.major || []), ...deep.rows] : layer === 'services' ? db.services || [] : db.agenda?.tasks || []).find(r => String(r.id) === id) || saved.find(x => x.layer === layer && x.id === id)?.row;
 
