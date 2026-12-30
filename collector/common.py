@@ -9,7 +9,7 @@ import re
 import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import quote, quote_plus, unquote
 
 import requests
 
@@ -39,9 +39,21 @@ def api_key() -> str | None:
     return unquote(key) if "%" in key else key
 
 
+def _key_forms() -> set[str]:
+    """서비스키가 글에 섞일 수 있는 모든 꼴 (그대로, 주소에 넣으며 바뀐 것, 두 번 바뀐 것)."""
+    key = api_key()
+    if not key or len(key) < 12:
+        return set()
+    once = {quote(key), quote(key, safe=""), quote_plus(key)}
+    return {key, json.dumps(key)[1:-1], html.escape(key), *once, *(quote(k, safe="") for k in once)}
+
+
 def redact(text) -> str:
     """로그에 서비스키가 찍히지 않게 가린다 (공개 저장소의 Actions 로그는 누구나 본다)."""
-    return re.sub(r"(serviceKey=|Infuser\s+)[^&\s'\")]+", r"\1***", str(text), flags=re.I)
+    text = str(text)
+    for form in sorted(_key_forms(), key=len, reverse=True):
+        text = text.replace(form, "***")
+    return re.sub(r"(serviceKey=|Infuser\s+)[^&\s'\")]+", r"\1***", text, flags=re.I)
 
 
 def make_session() -> requests.Session:
@@ -118,6 +130,9 @@ def load_json(path: Path, default):
 
 
 def _replace(path: Path, text: str) -> None:
+    """임시 파일에 쓰고 바꿔 끼운다. 저장한 자료는 공개되므로 서비스키가 섞였으면 저장하지 않는다."""
+    if any(form in text for form in _key_forms()):
+        raise SourceError(f"{path.name} 에 서비스키가 섞여 있어 저장하지 않음")
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(text, encoding="utf-8")

@@ -1,6 +1,7 @@
 import json
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote, quote_plus, urlencode
 
 import pytest
 
@@ -30,6 +31,42 @@ def test_dates_and_text():
 def test_redact_hides_key():
     assert "SECRET" not in common.redact("https://x?page=1&serviceKey=SECRET&z=1")
     assert "SECRET" not in common.redact("Authorization: Infuser SECRET")
+
+
+KEY = "abcd+EFGH/ijkl1234=="  # 시험용으로 지어낸 키
+no_key_in = lambda text: not any(part in text for part in ("abcd", "EFGH", "ijkl1234"))  # noqa: E731
+
+
+def test_redact_hides_key_in_every_form(monkeypatch):
+    monkeypatch.setenv("DATA_GO_KR_KEY", KEY)
+    once = quote(KEY, safe="")
+    for text in (KEY, once, quote(once, safe=""), quote_plus(KEY), f"https://x?serviceKey={once}&page=1", json.dumps({"msg": KEY})):
+        assert no_key_in(common.redact(f"앞 {text} 뒤")), text
+
+
+def test_key_never_reaches_files(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_GO_KR_KEY", KEY)
+    with pytest.raises(common.SourceError) as e:
+        common.write_rows(tmp_path / "a.json", [{"url": "https://x?k=" + quote(KEY, safe="")}])
+    assert no_key_in(str(e.value)) and list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("answer", ["끊김", "500", "401", "글", "오류"])
+def test_failed_service_run_leaks_nothing(tmp_path, monkeypatch, caplog, capfd, answer):
+    """키가 틀리거나 서버가 이상할 때도 로그와 meta.json 에 키가 남지 않는다."""
+    monkeypatch.setenv("DATA_GO_KR_KEY", KEY)
+    monkeypatch.setattr(common.time, "sleep", lambda s: None)
+    caplog.set_level("INFO")
+
+    class Session:
+        def get(self, url, params=None, timeout=None):
+            if answer == "끊김":
+                raise common.requests.ConnectionError(f"Max retries exceeded with url: /serviceList?{urlencode(params)} (Caused by reset)")
+            return {"500": FakeResp(KEY, 500), "401": FakeResp(KEY, 401), "글": FakeResp(f"<html>{KEY}"), "오류": FakeResp(body={"msg": f"{KEY} 등록되지 않은 인증키"})}[answer]
+
+    done = build.build(tmp_path, only={"services"}, session=Session())
+    seen = caplog.text + "".join(capfd.readouterr()) + (tmp_path / "meta.json").read_text(encoding="utf-8")
+    assert done["sources"]["services"]["ok"] is False and "services 실패" in seen and no_key_in(seen)
 
 
 def test_get_keeps_trying_when_connection_drops(monkeypatch):
