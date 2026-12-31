@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-31T02:10+09:00",
+ "updated": "2026-12-31T10:48+09:00",
  "recentDays": 30,
  "topics": [
   {
@@ -66,7 +66,7 @@
    "at": "2026-12-29T22:46+09:00"
   },
   "press": {
-   "count": 45985,
+   "count": 46043,
    "from": "2025-06-04",
    "to": "2026-12-31",
    "months": [
@@ -91,85 +91,85 @@
     "2025-06"
    ],
    "ok": true,
-   "at": "2026-12-31T02:10+09:00"
+   "at": "2026-12-31T10:47+09:00"
   },
   "services": {
-   "count": 10842,
+   "count": 10846,
    "via": "행정안전부 공공서비스 정보",
    "ok": true,
-   "at": "2026-12-30T11:33+09:00"
+   "at": "2026-12-31T10:48+09:00"
   }
  },
  "counts": {
   "housing": {
    "agenda": 4,
-   "press": 93,
-   "services": 471
+   "press": 97,
+   "services": 475
   },
   "jobs": {
    "agenda": 6,
-   "press": 167,
-   "services": 498
+   "press": 171,
+   "services": 496
   },
   "welfare": {
    "agenda": 15,
-   "press": 155,
-   "services": 3988
+   "press": 158,
+   "services": 3987
   },
   "health": {
    "agenda": 5,
-   "press": 251,
+   "press": 259,
    "services": 1381
   },
   "education": {
    "agenda": 5,
-   "press": 135,
-   "services": 1339
+   "press": 137,
+   "services": 1340
   },
   "economy": {
    "agenda": 14,
-   "press": 427,
+   "press": 438,
    "services": 320
   },
   "business": {
    "agenda": 14,
-   "press": 289,
+   "press": 292,
    "services": 492
   },
   "tech": {
    "agenda": 14,
-   "press": 477,
+   "press": 486,
    "services": 86
   },
   "climate": {
    "agenda": 9,
-   "press": 212,
+   "press": 214,
    "services": 285
   },
   "agri": {
    "agenda": 7,
-   "press": 371,
+   "press": 378,
    "services": 1788
   },
   "safety": {
    "agenda": 9,
-   "press": 337,
-   "services": 603
+   "press": 341,
+   "services": 604
   },
   "culture": {
    "agenda": 7,
-   "press": 152,
+   "press": 160,
    "services": 568
   },
   "security": {
    "agenda": 18,
-   "press": 238,
+   "press": 244,
    "services": 529
   },
   "admin": {
    "agenda": 23,
-   "press": 284,
-   "services": 166
+   "press": 286,
+   "services": 167
   }
  }
 }
