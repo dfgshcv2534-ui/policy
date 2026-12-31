@@ -231,14 +231,15 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 .flow .long{font-size:16px;line-height:1.6;font-weight:500}
 .flow .apply{margin:10px 0 6px}
 .flow p a:not(.word),.fig a,.lines a:not(.word),.plain a:not(.word),.next p a:not(.word),.tip a,.src a{color:var(--blue);white-space:nowrap;text-underline-offset:3px}
+.src a,.next .src a:not(.word){display:inline-block;max-width:100%;white-space:normal}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
 .chips i{padding:0 8px;border-radius:7px;background:var(--fill);font-size:13px;line-height:24px;font-weight:500;color:var(--text)}
 .jump{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin:0 -8px -10px;padding:0 8px;border-radius:12px;font-size:15px;font-weight:600;color:var(--sub)}
 .jump .ic{width:18px;height:18px}
-.stat{display:inline-block;padding:0 9px;border-radius:7px;background:var(--fill);color:var(--text);font-size:15px;line-height:28px;font-weight:700}
+.stat{display:inline-block;margin-right:4px;padding:0 9px;border-radius:7px;background:var(--fill);color:var(--text);font-size:15px;line-height:28px;font-weight:700}
 .stat.on{background:var(--tint);color:var(--blue)}
 .stat.soon{background:var(--lawtint);color:var(--law)}
-.stat+span{margin-left:4px;font-size:15px;font-weight:500;color:var(--sub)}
+.stat+span{display:inline-block;font-size:15px;font-weight:500;color:var(--sub)}
 .word{color:inherit;text-decoration:underline dotted var(--blue) 2px;text-underline-offset:4px;text-decoration-skip-ink:none}
 
 /* 그림 */
@@ -264,7 +265,8 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 .f-key b{font-variant-numeric:tabular-nums}
 .f-bill{display:grid;gap:9px}
 .f-bill>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-.f-bill dt i{display:inline-block;width:20px;font-weight:700;color:var(--sub)}
+.f-bill .op{padding-left:20px}
+.f-bill dt i{display:inline-block;width:20px;margin-left:-20px;font-weight:700;color:var(--sub)}
 .f-bill dd{flex:none;font-weight:600;color:var(--ink);text-align:right;font-variant-numeric:tabular-nums}
 .f-bill .on{margin-top:3px;padding-top:12px;border-top:2px solid var(--rule);font-weight:700;color:var(--ink)}
 .f-bill .on dd{font-size:18px;font-weight:700;color:var(--blue)}
@@ -301,7 +303,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 .f-time{display:grid;gap:12px}
 .f-time span{display:block;margin-bottom:5px}
 .f-time div{display:flex;gap:2px}
-.f-time i{padding:6px 4px;background:var(--card);font-size:13px;line-height:1.35;text-align:center}
+.f-time i{padding:6px 4px;background:var(--card);font-size:13px;line-height:1.35;text-align:center;overflow-wrap:normal}
 .f-time i:first-child{border-radius:8px 0 0 8px}
 .f-time i:last-child{border-radius:0 8px 8px 0}
 .f-time i:only-child{border-radius:8px}
@@ -314,6 +316,7 @@ dialog::backdrop{background:rgb(0 0 0/.45)}
 @media(max-width:400px){.f-table{font-size:14px}.f-table :is(th,td):not(:first-child){padding-left:8px}.f-table.txt :is(th,td):not(:first-child){padding-left:12px}}
 /* 폭이 아주 좁은 휴대폰. 금액은 '만', '억' 뒤에서만 줄을 바꾸고, 달력 숫자와 아래 단추는 한 줄에 들어가게 줄인다 */
 @media(max-width:379px){
+  .f-table{font-size:13px;letter-spacing:-.02em}
   .f-table .n{white-space:normal}
   .f-year{gap:1px;font-size:11.5px;letter-spacing:-.03em}
   .act{gap:6px;padding-left:16px;padding-right:16px}

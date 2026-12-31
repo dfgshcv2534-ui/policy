@@ -5,7 +5,10 @@ const num = n => Number(n || 0).toLocaleString('ko-KR');
 const ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;  // 글자색을 따르는 아이콘
 const pic = (n, size) => `<img src="icons/${n}.svg" alt="" width="${size}" height="${size}">`;  // 색 아이콘
 const phones = html => html.replace(/(^|[^\d-])((?:0\d{1,2}-\d{3,4}|1\d{3})-\d{4})(?!\d)/g, (_, before, n) => `${before}<a href="tel:${n}">${n}</a>`);
-const rich = s => phones(esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\d(?=㎡)|[%)’”](?=(?:<\/b>)?[가-힣])/g, '$&\u2060'));  // 손으로 쓴 글에서 **굵게**. 85㎡, 50%까지, (석 달)에가 줄 끝에서 갈라지지 않게 붙이고, 전화번호는 누르면 걸리게 한다
+// 줄 끝에서 갈라지면 읽기 어려운 것을 붙여 둔다. 85㎡, 50%까지, (석 달)에, 가~마, 시·군·구 / 약 1억 3,500만 원, 3만 5,000명, 1월 7일
+const glue = s => s.replace(/\d(?=㎡)|[%)’”](?=(?:<\/b>)?[가-힣])/g, '$&\u2060').replace(/([가-힣])([~·])(?=[가-힣])/g, '$1\u2060$2\u2060')
+  .replace(/\d[억만천백]? (?=[원명])|\d[억만] (?=\d)|\d월 (?=\d+일)|약 (?=\d)/g, m => m.trimEnd() + '\u00a0');
+const rich = s => phones(glue(esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')));  // 손으로 쓴 글. **굵게**를 살리고, 전화번호는 누르면 걸리게 한다
 
 /* ---------- 금액 ---------- */
 const TEN = { 십: 10, 백: 100, 천: 1000 };
@@ -127,7 +130,7 @@ const kinds = {
     return `<div class="f-parts" aria-hidden="true">${r.map((x, i) => `<i class="c${i}" style="flex:${x[1]}"></i>`).join('')}</div><ul class="f-key">${r.map(([t, v, s], i) => `<li><i class="c${i}"></i><span>${rich(t)}</span><b>${esc(s || v + '%')}</b></li>`).join('')}</ul>`;
   },
   // 영수증처럼 더하고 빼기. r: [기호, 이름, 값, 강조]
-  bill({ r }) { return `<dl class="f-bill">${r.map(([op, t, v, on]) => `<div class="${on ? 'on' : ''}"><dt>${op ? `<i>${esc(op)}</i>` : ''}${rich(t)}</dt><dd>${typeof v === 'number' ? krw(v) : esc(v)}</dd></div>`).join('')}</dl>`; },
+  bill({ r }) { return `<dl class="f-bill">${r.map(([op, t, v, on]) => `<div class="${on ? 'on' : ''}"><dt${op ? ` class="op"><i>${esc(op)}</i>` : '>'}${rich(t)}</dt><dd>${typeof v === 'number' ? krw(v) : esc(v)}</dd></div>`).join('')}</dl>`; },
   // 두 가지 견주기. r: [제목, 설명, 강조]
   vs({ r }) { return `<ul class="f-vs">${r.map(([h, p, on]) => `<li class="${on ? 'on' : ''}"><b>${rich(h)}</b><span>${rich(p)}</span></li>`).join('')}</ul>`; },
   // 열두 달. r: [[달…], 설명]
@@ -252,7 +255,7 @@ let finder = null, keys = [], other = {};
 function learn(words) {
   other = Object.fromEntries(words.filter(w => w.no).map(w => [w.id, new RegExp(w.no)]));  // 앞뒤에 이런 글이 있으면 다른 뜻이다(정액검사, 병역 면제)
   keys = words.flatMap(w => w.f.map(f => [f, w.id])).sort((a, b) => b[0].length - a[0].length);
-  const body = keys.map(([f]) => `(${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s?').replace(/#/g, '\\d+')})`).join('|');  // 표기의 빈칸은 붙여 쓴 것도, #은 숫자를 뜻한다
+  const body = keys.map(([f]) => `(${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s?').replace(/·/g, '\u2060?·\u2060?').replace(/#/g, '\\d+')})`).join('|');  // 표기의 빈칸은 붙여 쓴 것도, #은 숫자를 뜻한다
   try { finder = new RegExp(`(?<![가-힣A-Za-z])(?:${body})`, 'g'); } catch { finder = new RegExp(body, 'g'); }  // 앞 글자를 볼 줄 모르는 예전 브라우저
 }
 const PARTS = '.say,.text,.flow>li>div,.facts dd,.lines,.points,.plain,.next', NEVER = 'a,button,h3,summary,.chips,.fig,.f-ends,.stat';
