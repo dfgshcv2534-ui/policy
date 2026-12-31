@@ -5,7 +5,7 @@ from pathlib import Path
 from collector import topics
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
-HTML, CSS, JS = ((DOCS / name).read_text(encoding="utf-8") for name in ("index.html", "style.css", "app.js"))
+HTML, CSS, JS, EASY = ((DOCS / name).read_text(encoding="utf-8") for name in ("index.html", "style.css", "app.js", "easy.js"))
 
 
 def test_every_topic_has_icon_and_short_name():
@@ -17,8 +17,14 @@ def test_every_topic_has_icon_and_short_name():
 
 def test_every_icon_in_code_exists():
     symbols = set(re.findall(r'<symbol id="i-(\w+)"', HTML))
-    assert set(re.findall(r'href="#i-(\w+)"', HTML)) | set(re.findall(r"\bic\('(\w+)'\)", JS)) <= symbols
-    assert all((DOCS / "icons" / f"{name}.svg").exists() for name in re.findall(r"\bpic\('(\w+)'", JS))
+    assert set(re.findall(r'href="#i-(\w+)"', HTML)) | set(re.findall(r"\bic\('(\w+)'\)", JS + EASY)) <= symbols
+    assert all((DOCS / "icons" / f"{name}.svg").exists() for name in re.findall(r"\b(?:pic|item)\('(\w+)'", JS + EASY))
+
+
+def test_scripts_load_in_order_and_together():
+    """easy.js가 먼저여야 하고, 고친 파일을 옛 파일과 섞어 받지 않게 판 번호가 같아야 한다."""
+    found = re.findall(r'(style\.css|easy\.js|app\.js)\?v=(\d+)', HTML)
+    assert [name for name, _ in found] == ["style.css", "easy.js", "app.js"] and len({v for _, v in found}) == 1
 
 
 def test_page_loads_nothing_from_other_servers():

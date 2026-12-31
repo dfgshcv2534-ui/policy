@@ -304,6 +304,12 @@ def test_classify(title, org, want):
     assert topics.classify(title, "", org)[0] == want
 
 
+def test_classify_miscarriage_is_not_heritage():
+    """유산(流産)과 유산(遺産)"""
+    assert topics.classify("출산전후(유산ㆍ사산)휴가 급여", "유산·사산휴가 기간에 대한 급여", "고용노동부", "임신·출산") == ["welfare"]
+    assert topics.classify("국가유산 관람료 감면", "", "국가유산청")[0] == "culture"
+
+
 @pytest.mark.parametrize("title,key,word", [
     ("북부지방산림청 현장 점검", "business", "방산"), ("정부혁신 우수사례 공유", "admin", "수사"), ("소비자 피해 예방", "admin", "비자"),
     ("민생물가 점검", "climate", "생물"), ("고병원성 조류인플루엔자", "health", "병원"), ("해운대구 입학지원금", "agri", "해운"),
