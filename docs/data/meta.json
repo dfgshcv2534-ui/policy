@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-01T02:28+09:00",
+ "updated": "2027-01-01T10:59+09:00",
  "recentDays": 30,
  "topics": [
   {
@@ -66,9 +66,9 @@
    "at": "2026-12-29T22:46+09:00"
   },
   "press": {
-   "count": 46043,
+   "count": 46088,
    "from": "2025-06-04",
-   "to": "2026-12-31",
+   "to": "2027-01-01",
    "months": [
     "2026-12",
     "2026-11",
@@ -90,87 +90,86 @@
     "2025-07",
     "2025-06"
    ],
-   "ok": false,
-   "at": "2026-12-31T10:47+09:00",
-   "error": "https://www.korea.kr/briefing/pressReleaseList.do 요청 실패: HTTPSConnectionPool(host='www.korea.kr', port=443): Max retries exceeded with url: /briefing/pressReleaseList.do?pageIndex=1&startDate=2026-12-"
+   "ok": true,
+   "at": "2027-01-01T10:58+09:00"
   },
   "services": {
-   "count": 10846,
+   "count": 10856,
    "via": "행정안전부 공공서비스 정보",
    "ok": true,
-   "at": "2026-12-31T10:48+09:00"
+   "at": "2027-01-01T10:59+09:00"
   }
  },
  "counts": {
   "housing": {
    "agenda": 4,
    "press": 89,
-   "services": 475
+   "services": 476
   },
   "jobs": {
    "agenda": 6,
-   "press": 161,
-   "services": 496
+   "press": 162,
+   "services": 498
   },
   "welfare": {
    "agenda": 15,
-   "press": 148,
-   "services": 3987
+   "press": 149,
+   "services": 3990
   },
   "health": {
    "agenda": 5,
-   "press": 235,
-   "services": 1381
+   "press": 238,
+   "services": 1383
   },
   "education": {
    "agenda": 5,
    "press": 131,
-   "services": 1340
+   "services": 1344
   },
   "economy": {
    "agenda": 14,
-   "press": 422,
-   "services": 320
+   "press": 429,
+   "services": 322
   },
   "business": {
    "agenda": 14,
-   "press": 275,
+   "press": 279,
    "services": 492
   },
   "tech": {
    "agenda": 14,
-   "press": 465,
+   "press": 468,
    "services": 86
   },
   "climate": {
    "agenda": 9,
-   "press": 204,
+   "press": 207,
    "services": 285
   },
   "agri": {
    "agenda": 7,
-   "press": 365,
-   "services": 1788
+   "press": 377,
+   "services": 1789
   },
   "safety": {
    "agenda": 9,
-   "press": 318,
-   "services": 604
+   "press": 326,
+   "services": 603
   },
   "culture": {
    "agenda": 7,
-   "press": 152,
-   "services": 568
+   "press": 154,
+   "services": 567
   },
   "security": {
    "agenda": 18,
-   "press": 229,
+   "press": 234,
    "services": 529
   },
   "admin": {
    "agenda": 23,
-   "press": 270,
-   "services": 167
+   "press": 274,
+   "services": 168
   }
  }
 }
