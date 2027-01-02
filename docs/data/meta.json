@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-02T02:36+09:00",
+ "updated": "2027-01-02T11:10+09:00",
  "recentDays": 30,
  "topics": [
   {
@@ -91,21 +91,22 @@
     "2025-07",
     "2025-06"
    ],
-   "ok": true,
-   "at": "2027-01-02T02:36+09:00"
+   "ok": false,
+   "at": "2027-01-02T02:36+09:00",
+   "error": "https://www.korea.kr/briefing/pressReleaseList.do 요청 실패: HTTPSConnectionPool(host='www.korea.kr', port=443): Max retries exceeded with url: /briefing/pressReleaseList.do?pageIndex=1&startDate=2026-12-"
   },
   "services": {
-   "count": 10856,
+   "count": 10864,
    "via": "행정안전부 공공서비스 정보",
    "ok": true,
-   "at": "2027-01-01T10:59+09:00"
+   "at": "2027-01-02T11:07+09:00"
   }
  },
  "counts": {
   "housing": {
    "agenda": 4,
    "press": 88,
-   "services": 476
+   "services": 479
   },
   "jobs": {
    "agenda": 6,
@@ -115,7 +116,7 @@
   "welfare": {
    "agenda": 15,
    "press": 145,
-   "services": 3990
+   "services": 3991
   },
   "health": {
    "agenda": 5,
@@ -125,12 +126,12 @@
   "education": {
    "agenda": 5,
    "press": 125,
-   "services": 1344
+   "services": 1349
   },
   "economy": {
    "agenda": 14,
    "press": 409,
-   "services": 322
+   "services": 323
   },
   "business": {
    "agenda": 14,
@@ -150,7 +151,7 @@
   "agri": {
    "agenda": 7,
    "press": 359,
-   "services": 1789
+   "services": 1790
   },
   "safety": {
    "agenda": 9,
@@ -165,7 +166,7 @@
   "security": {
    "agenda": 18,
    "press": 232,
-   "services": 529
+   "services": 530
   },
   "admin": {
    "agenda": 23,
